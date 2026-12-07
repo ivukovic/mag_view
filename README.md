@@ -11,6 +11,8 @@ nothing pretends to work when it does not.
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
+![Gaming page](docs/screenshot-gaming.png)
+
 ## Why
 
 MSI's OSD is the only official way to change most of the monitor's picture settings. This
@@ -152,6 +154,8 @@ self-contained, it runs on any Windows 10/11 x64 machine without installing .NET
 3. Select a row. Interactive rows open a slider or an option list in the right-hand panel.
 4. Slider changes are sent automatically after a short debounce.
 5. Open **Profiles** to save the current picture settings or re-apply a saved snapshot.
+
+![Image page](docs/screenshot-image.png)
 
 ## Profiles
 
