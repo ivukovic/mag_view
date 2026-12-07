@@ -355,11 +355,11 @@ public sealed class LocalizationService
         { "Status.ProfileApplied", "Profile \"{0}\" applied" },
         { "Status.ProfileAppliedWithRejections", "Profile \"{0}\" applied; rejected: {1}" },
         { "Status.ProfileFailed", "Profile \"{0}\" failed: {1}" },
-        { "Page.Gaming", "Gaming" },
-        { "Page.Professional", "Professional" },
+        { "Page.Gaming", "Jeu" },
+        { "Page.Professional", "Professionnel" },
         { "Page.Image", "Image" },
-        { "Page.Settings", "Settings" },
-        { "Page.Profiles", "Profiles" },
+        { "Page.Settings", "Réglages" },
+        { "Page.Profiles", "Profils" },
     };
 
     private static Dictionary<string, string> LangDe() => new()
@@ -481,10 +481,10 @@ public sealed class LocalizationService
         { "Status.ProfileAppliedWithRejections", "Profile \"{0}\" applied; rejected: {1}" },
         { "Status.ProfileFailed", "Profile \"{0}\" failed: {1}" },
         { "Page.Gaming", "Gaming" },
-        { "Page.Professional", "Professional" },
-        { "Page.Image", "Image" },
-        { "Page.Settings", "Settings" },
-        { "Page.Profiles", "Profiles" },
+        { "Page.Professional", "Professionell" },
+        { "Page.Image", "Bild" },
+        { "Page.Settings", "Einstellungen" },
+        { "Page.Profiles", "Profile" },
     };
 
     private static Dictionary<string, string> LangIt() => new()
@@ -606,10 +606,10 @@ public sealed class LocalizationService
         { "Status.ProfileAppliedWithRejections", "Profilo \"{0}\" applicato; rifiutati: {1}" },
         { "Status.ProfileFailed", "Profilo \"{0}\" fallito: {1}" },
         { "Page.Gaming", "Gaming" },
-        { "Page.Professional", "Professional" },
-        { "Page.Image", "Image" },
-        { "Page.Settings", "Settings" },
-        { "Page.Profiles", "Profiles" },
+        { "Page.Professional", "Professionale" },
+        { "Page.Image", "Immagine" },
+        { "Page.Settings", "Impostazioni" },
+        { "Page.Profiles", "Profili" },
     };
 
     private static Dictionary<string, string> LangEs() => new()
@@ -730,11 +730,11 @@ public sealed class LocalizationService
         { "Status.ProfileApplied", "Perfil \"{0}\" aplicado" },
         { "Status.ProfileAppliedWithRejections", "Perfil \"{0}\" aplicado; rechazados: {1}" },
         { "Status.ProfileFailed", "Perfil \"{0}\" falló: {1}" },
-        { "Page.Gaming", "Gaming" },
-        { "Page.Professional", "Professional" },
-        { "Page.Image", "Image" },
-        { "Page.Settings", "Settings" },
-        { "Page.Profiles", "Profiles" },
+        { "Page.Gaming", "Juego" },
+        { "Page.Professional", "Profesional" },
+        { "Page.Image", "Imagen" },
+        { "Page.Settings", "Configuración" },
+        { "Page.Profiles", "Perfiles" },
     };
 
     private static Dictionary<string, string> LangRu() => new()
@@ -855,11 +855,11 @@ public sealed class LocalizationService
         { "Status.ProfileApplied", "Профиль \"{0}\" применен" },
         { "Status.ProfileAppliedWithRejections", "Профиль \"{0}\" применен; отклонено: {1}" },
         { "Status.ProfileFailed", "Профиль \"{0}\" не удался: {1}" },
-        { "Page.Gaming", "Gaming" },
-        { "Page.Professional", "Professional" },
-        { "Page.Image", "Image" },
-        { "Page.Settings", "Settings" },
-        { "Page.Profiles", "Profiles" },
+        { "Page.Gaming", "Игры" },
+        { "Page.Professional", "Профессиональный" },
+        { "Page.Image", "Изображение" },
+        { "Page.Settings", "Настройки" },
+        { "Page.Profiles", "Профили" },
     };
 
     private static Dictionary<string, string> LangPt() => new()
@@ -980,11 +980,11 @@ public sealed class LocalizationService
         { "Status.ProfileApplied", "Perfil \"{0}\" aplicado" },
         { "Status.ProfileAppliedWithRejections", "Perfil \"{0}\" aplicado; rejeitados: {1}" },
         { "Status.ProfileFailed", "Perfil \"{0}\" falhou: {1}" },
-        { "Page.Gaming", "Gaming" },
-        { "Page.Professional", "Professional" },
-        { "Page.Image", "Image" },
-        { "Page.Settings", "Settings" },
-        { "Page.Profiles", "Profiles" },
+        { "Page.Gaming", "Jogo" },
+        { "Page.Professional", "Profissional" },
+        { "Page.Image", "Imagem" },
+        { "Page.Settings", "Definições" },
+        { "Page.Profiles", "Perfis" },
     };
 
     /// <summary>Monitor VCP 0xCC language code → culture key used by this service.</summary>
