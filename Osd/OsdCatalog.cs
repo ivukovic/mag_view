@@ -153,30 +153,6 @@ public static class OsdCatalog
         },
         new OsdPage
         {
-            Title = "Input Source",
-            Icon = "⇄",
-            Items = new[]
-            {
-                Input("HDMI 1", 17),
-                Input("HDMI 2", 18),
-                Input("DP", 15),
-                Toggle("Auto Scan", "OFF"),
-            },
-        },
-        new OsdPage
-        {
-            Title = "PIP/PBP",
-            Icon = "▭",
-            Note = "Enabling it will affect:\n• Response Time\n• FreeSync\n• MPRT\n• Screen Size\n• HDMI CEC",
-            Items = new[]
-            {
-                new OsdItem { Name = "OFF", Kind = OsdItemKind.Info, StaticValue = "●", IsChecked = true },
-                new OsdItem { Name = "PIP", Kind = OsdItemKind.Info, StaticValue = "" },
-                new OsdItem { Name = "PBP", Kind = OsdItemKind.Info, StaticValue = "" },
-            },
-        },
-        new OsdPage
-        {
             Title = "Settings",
             Icon = "⚙",
             Items = new[]
@@ -236,11 +212,4 @@ public static class OsdCatalog
         Kind = OsdItemKind.Info,
     };
 
-    private static OsdItem Input(string name, int value) => new()
-    {
-        Name = name,
-        Kind = OsdItemKind.Action,
-        VcpCode = InputSourceCode,
-        ActionValue = value,
-    };
 }

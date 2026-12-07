@@ -106,9 +106,10 @@ be changed by the app:
   Smart Crosshair, HDMI Console Mode
 - Professional: Pro Mode presets, Low Blue Light, HDCR, MPRT, Image Enhancement
 - Image: Screen Size
-- Input Source: Auto Scan
-- PIP/PBP: OFF, PIP, PBP
 - Settings: Transparency, OSD Time out, Power Button, Info. On Screen, HDMI CEC, Reset
+
+Input Source and PIP/PBP are not part of the menu in this build. `0x60` is still read to show the
+active input in the header, and it is excluded from profiles.
 
 ## Why not guess?
 

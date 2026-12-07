@@ -25,7 +25,7 @@ project keeps the familiar layout on the desktop and adds what the built-in menu
 ## Features
 
 - **OSD-style interface** — the same pages, rows, values and joystick legend as the monitor:
-  Gaming, Professional, Image, Input Source, PIP/PBP and Settings.
+  Gaming, Professional, Image and Settings.
 - **Native Windows shell** — standard title bar and caption buttons, Windows controls, and a
   palette that follows the current Windows light/dark theme and accent colour.
 - **Honest capability model** — only controls with a verified VCP mapping become interactive.
@@ -50,7 +50,7 @@ Measured on a MAG 321CQF E18 (FW.013) over HDMI 2:
 | Brightness | `0x10` | ✅ 70 / 100 | ✅ | standard MCCS |
 | Contrast | `0x12` | ✅ 70 / 100 | ✅ | standard MCCS |
 | Red / Green / Blue Gain | `0x16` / `0x18` / `0x1A` | ✅ 50 / 100 | ✅ | Image → Color Temperature → Custom RGB |
-| Input Source | `0x60` | ✅ 18 = HDMI 2 | ✅ | DP = 15, HDMI 1 = 17, HDMI 2 = 18 |
+| Input Source | `0x60` | ✅ 18 = HDMI 2 | ✅ | read for the header only; no page in this build |
 | Sharpness | `0x87` | ❌ no reply | — | disabled; the unit does not expose it |
 | Saturation / Hue | `0x8A` / `0x90` | ❌ no reply | — | not exposed by the monitor |
 | RGB Black Level | `0x6C` / `0x6E` / `0x70` | ✅ 50 / 100 | — | not part of the OSD, not exposed in the UI |
@@ -71,9 +71,10 @@ the app because the monitor provides no verified DDC/CI mapping:
   Alarm Clock, Smart Crosshair, HDMI Console Mode
 - **Professional** — Pro Mode, Low Blue Light, HDCR, MPRT, Image Enhancement
 - **Image** — Screen Size, Sharpness
-- **Input Source** — Auto Scan
-- **PIP/PBP** — the whole page
 - **Settings** — Transparency, OSD Time out, Power Button, Info. On Screen, HDMI CEC, Reset
+
+Input Source and PIP/PBP are not part of the menu in this build. The active input is still shown
+in the header for reference.
 
 ## How availability is shown
 
@@ -121,16 +122,11 @@ The executable is written to `publish\win-x64\MSI MAG Control.exe`.
 
 1. Start the app. The footer shows the connection state and the selected monitor.
 2. Pick a page in the left navigation.
-3. Select a row. Interactive rows open a slider, an option list or an input-source action in
-   the right-hand panel.
+3. Select a row. Interactive rows open a slider or an option list in the right-hand panel.
 4. Slider changes are sent automatically after a short debounce.
 5. Open **Profiles** to save the current picture settings or re-apply a saved snapshot.
 
 ![Image page](docs/screenshot-image.png)
-
-Input switching uses the standard VCP `0x60`; the active input is read back and highlighted.
-
-![Input Source page](docs/screenshot-input.png)
 
 ## Profiles
 

@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using Brush = System.Windows.Media.Brush;
 using Brushes = System.Windows.Media.Brushes;
@@ -278,44 +280,37 @@ public partial class MainWindow : Window
     private void BuildHints()
     {
         HintsPanel.Children.Clear();
-        AddHint("✕", "EXIT");
-        AddHint("↕", "MOVE");
-        AddHint("●", "ENTER");
+
+        // Joystick diagram from the monitor OSD: a highlighted segment shows which
+        // direction/button to use, exactly like the legend printed on the display.
+        AddHint("EXIT", left: true);
+        AddHint("MOVE", top: true, bottom: true);
+        AddHint("ENTER", center: true, left: true, right: true);
     }
 
-    private void AddHint(string glyph, string label)
+    private void AddHint(
+        string label,
+        bool top = false,
+        bool bottom = false,
+        bool left = false,
+        bool right = false,
+        bool center = false)
     {
         var panel = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Margin = new Thickness(0, 0, 0, 18),
+            Margin = new Thickness(0, 0, 0, 16),
         };
 
-        panel.Children.Add(new Border
-        {
-            Width = 30,
-            Height = 30,
-            CornerRadius = new CornerRadius(15),
-            BorderBrush = TextMuted,
-            BorderThickness = new Thickness(1),
-            Background = SurfaceAlt,
-            Child = new TextBlock
-            {
-                Text = glyph,
-                FontSize = 12,
-                Foreground = TextMain,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
-        });
+        panel.Children.Add(BuildJoystickIcon(top, bottom, left, right, center));
 
         var labelBlock = new TextBlock
         {
             Text = label,
             FontSize = 10,
-            Foreground = TextMuted,
+            Foreground = Accent,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(8, 0, 0, 0),
+            Margin = new Thickness(10, 0, 0, 0),
         };
         panel.Children.Add(labelBlock);
 
@@ -325,6 +320,47 @@ public partial class MainWindow : Window
         }
 
         HintsPanel.Children.Add(panel);
+    }
+
+    private static Path JoystickSegment(string data, bool active) => new()
+    {
+        Data = Geometry.Parse(data),
+        Fill = active ? TextMain : TextDim,
+        Stretch = Stretch.None,
+    };
+
+    private static Canvas BuildJoystickIcon(
+        bool top, bool bottom, bool left, bool right, bool center)
+    {
+        var canvas = new Canvas { Width = 32, Height = 32 };
+
+        canvas.Children.Add(JoystickSegment("M7,2 L25,2 L22,8 L10,8 Z", top));
+        canvas.Children.Add(JoystickSegment("M10,24 L22,24 L25,30 L7,30 Z", bottom));
+        canvas.Children.Add(JoystickSegment("M2,7 L8,11 L8,21 L2,25 Z", left));
+        canvas.Children.Add(JoystickSegment("M30,7 L24,11 L24,21 L30,25 Z", right));
+
+        var button = new Border
+        {
+            Width = 16,
+            Height = 14,
+            CornerRadius = new CornerRadius(2),
+            BorderBrush = center ? TextMain : TextDim,
+            BorderThickness = new Thickness(center ? 1.6 : 1),
+            Child = new TextBlock
+            {
+                Text = "OK",
+                FontSize = 8,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = center ? TextMain : TextDim,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        Canvas.SetLeft(button, 8);
+        Canvas.SetTop(button, 9);
+        canvas.Children.Add(button);
+
+        return canvas;
     }
 
     // ---------------------------------------------------------------- rows
