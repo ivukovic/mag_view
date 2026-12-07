@@ -1,5 +1,11 @@
 # MSI MAG Control
 
+## Download
+
+**[⬇ DOWNLOAD MSI MAG CONTROL (.EXE)](https://github.com/ivukovic/mag_view/releases/latest/download/MSI.MAG.Control.exe)**
+
+One click downloads the Windows x64 executable directly. No ZIP, no Releases page and no separate .NET installation required.
+
 A Windows desktop control panel for the **MSI MAG 321CQF E18** that rebuilds the monitor's
 own on-screen menu and drives the settings that are actually reachable over **DDC/CI**.
 
@@ -11,18 +17,6 @@ nothing pretends to work when it does not.
 ![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 ![License](https://img.shields.io/badge/license-MIT-green)
-
-## Download
-
-**Latest release:** [Download MSI MAG Control for Windows](https://github.com/ivukovic/mag_view/releases/latest/download/MSI%20MAG%20Control.exe)
-
-Click the link above to download `MSI MAG Control.exe` directly. No need to browse the Releases page.
-2. Run the executable on Windows 10/11 (x64).
-3. Enable **DDC/CI** in the monitor's OSD if the app cannot detect the display.
-
-The release is a single-file, self-contained Windows x64 build. No separate .NET runtime installation is required. The `.pdb` debugging file is not needed to run the application.
-
-> The application has been tested with the MSI MAG 321CQF E18 (firmware FW.013). Other monitor models and firmware versions are not verified.
 
 ![Gaming page](docs/screenshot-gaming.png)
 
