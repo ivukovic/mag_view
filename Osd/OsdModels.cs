@@ -27,6 +27,18 @@ public sealed class OsdOption
     /// <summary>Marks the value shown as active in the reference OSD.</summary>
     public bool IsChecked { get; init; }
 
+    /// <summary>
+    /// Brightness written over DDC/CI when this option is chosen. Used by preset-based
+    /// controls (Game Mode, Pro Mode) whose OSD preset maps to brightness/contrast internally.
+    /// </summary>
+    public int? PresetBrightness { get; init; }
+
+    /// <summary>
+    /// Contrast written over DDC/CI when this option is chosen. Used by preset-based
+    /// controls (Game Mode, Pro Mode) whose OSD preset maps to brightness/contrast internally.
+    /// </summary>
+    public int? PresetContrast { get; init; }
+
     /// <summary>Selecting this option reveals the custom RGB sliders.</summary>
     public bool OpensCustomRgb { get; init; }
 }

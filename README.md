@@ -57,6 +57,7 @@ Measured on a MAG 321CQF E18 (FW.013) over HDMI 2:
 | Color Temperature | `0x14` | ✅ 4–7 | ✅ | Cool / Normal / Warm / Custom — writes use 8 / 5 / 4 / 11 |
 | Language | `0xCC` | ✅ 2 / 4 | ✅ | English = 2, German = 4; the eight supported languages are in the catalog |
 | FreeSync | `0xE6` | ✅ 0 / 1 | ❌ ignored | value is read live, but the firmware accepts the write and does not change it |
+| Game Mode / Pro Mode preset | — | ✅ mapped | ✅ | OSD preset → mapped Brightness + Contrast; the app writes the mapped pair |
 
 > Values in the table are examples from the test unit — presets change Brightness and Contrast.
 > VCP availability depends on firmware, GPU driver, cable and the active display mode. Some
@@ -67,9 +68,9 @@ Measured on a MAG 321CQF E18 (FW.013) over HDMI 2:
 These are rendered in the UI to match the monitor menu, marked `✕`, and cannot be changed by
 the app because the monitor provides no verified DDC/CI mapping:
 
-- **Gaming** — Game Mode, Night Vision, AI Vision, Response Time, MPRT, Refresh Rate,
-  Alarm Clock, Smart Crosshair, HDMI Console Mode
-- **Professional** — Pro Mode, Low Blue Light, HDCR, MPRT, Image Enhancement
+- **Gaming** — Night Vision, AI Vision, Response Time, MPRT, Refresh Rate, Alarm Clock,
+  Smart Crosshair, HDMI Console Mode
+- **Professional** — Low Blue Light, HDCR, MPRT, Image Enhancement
 - **Image** — Screen Size, Sharpness
 - **Settings** — Transparency, OSD Time out, Power Button, Info. On Screen, HDMI CEC, Reset
 

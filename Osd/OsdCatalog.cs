@@ -91,7 +91,8 @@ public static class OsdCatalog
             Icon = "◉",
             Items = new[]
             {
-                Choices("Game Mode", "RPG", "User", "FPS", "Racing", "RTS", "RPG"),
+                PresetChoices("Game Mode", "User",
+                    ("User", 70, 70), ("FPS", 90, 70), ("Racing", 85, 80), ("RTS", 80, 80), ("RPG", 80, 60)),
                 Choices("Night Vision", "OFF", "OFF", "Normal", "Strong", "Strongest", "A.I."),
                 Toggle("AI Vision", "OFF",
                     "Enabling AI Vision locks MPRT, Brightness, HDCR and Night Vision."),
@@ -118,7 +119,8 @@ public static class OsdCatalog
             Icon = "★",
             Items = new[]
             {
-                Choices("Pro Mode", "Office", "Eco", "User", "Anti-Blue", "Movie", "Office", "sRGB"),
+                PresetChoices("Pro Mode", "User",
+                    ("User", 70, 70), ("Anti-Blue", 60, 60), ("Movie", 70, 70), ("Office", 50, 70), ("sRGB", 70, 70), ("Eco", 50, 70)),
                 Toggle("Low Blue Light", "OFF"),
                 Toggle("HDCR", "OFF"),
                 Toggle("MPRT", "OFF",
@@ -210,6 +212,20 @@ public static class OsdCatalog
     {
         Name = name,
         Kind = OsdItemKind.Info,
+    };
+
+    /// <summary>Builds a choice row whose options map to brightness/contrast presets.</summary>
+    private static OsdItem PresetChoices(string name, string checkedLabel, params (string Label, int Brightness, int Contrast)[] presets) => new()
+    {
+        Name = name,
+        Kind = OsdItemKind.Choices,
+        Options = presets.Select(preset => new OsdOption
+        {
+            Label = preset.Label,
+            IsChecked = preset.Label == checkedLabel,
+            PresetBrightness = preset.Brightness,
+            PresetContrast = preset.Contrast,
+        }).ToArray(),
     };
 
 }

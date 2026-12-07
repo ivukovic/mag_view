@@ -47,6 +47,7 @@ public partial class MainWindow : Window
     private bool _suppressSliderEvents;
     private bool _exitRequested;
     private bool _allowClose;
+    private readonly Dictionary<string, string> _presetSelections = new();
 
     public MainWindow()
     {
@@ -472,7 +473,19 @@ public partial class MainWindow : Window
         && _values.ContainsKey(code);
 
     private bool IsDdcWritable(OsdItem item) =>
-        IsDdcReadable(item) && !item.IsReadOnly;
+        IsDdcReadable(item) && !item.IsReadOnly
+        || HasPresetOptions(item);
+
+    private static bool HasPresetOptions(OsdItem item) =>
+        item.Kind == OsdItemKind.Choices
+        && item.Options is { Count: > 0 }
+        && item.Options.Any(option => option.PresetBrightness is not null && option.PresetContrast is not null);
+
+    private bool IsPresetSelected(OsdItem item) =>
+        HasPresetOptions(item)
+        && item.Options is { Count: > 0 }
+        && _presetSelections.TryGetValue(item.Name, out string? selected)
+        && item.Options.Any(option => option.Label == selected);
 
     /// <summary>
     /// Keeps the row marker honest: ● writable over DDC/CI, ○ readable but read-only,
@@ -500,13 +513,21 @@ public partial class MainWindow : Window
         }
         else
         {
-            visual.ValueLabel.Foreground = readable ? TextMain : TextDim;
+            visual.ValueLabel.Foreground = writable || readable ? TextMain : TextDim;
         }
 
-        visual.Button.Opacity = readable || submenu ? 1.0 : 0.82;
-        visual.Button.ToolTip = readable
-            ? (writable ? null : "Read-only over DDC/CI — the value is read from the monitor but writes are ignored")
-            : (submenu ? null : "Not available over DDC/CI — shown for reference");
+        visual.Button.Opacity = writable || readable || submenu ? 1.0 : 0.82;
+        visual.Button.ToolTip = !writable
+            ? (submenu
+                ? null
+                : (readable
+                    ? "Read-only over DDC/CI — the value is read from the monitor but writes are ignored"
+                    : "Not available over DDC/CI — shown for reference"))
+            : (IsDdcReadable(visual.Item)
+                ? null
+                : "Applies the preset by writing Brightness and Contrast over DDC/CI");
+
+        visual.Check.Text = visual.Item.IsChecked || IsPresetSelected(visual.Item) ? "✓" : string.Empty;
     }
 
     private string GetItemValue(OsdItem item) => item.Kind switch
@@ -515,6 +536,8 @@ public partial class MainWindow : Window
             => _values.TryGetValue(code, out int current)
                 ? current.ToString(CultureInfo.InvariantCulture)
                 : "—",
+        OsdItemKind.Choices when HasPresetOptions(item) && item.Options is { Count: > 0 }
+            => _presetSelections.TryGetValue(item.Name, out string? presetLabel) ? presetLabel : string.Empty,
         OsdItemKind.Choices when item.VcpCode is byte code && item.Options is { Count: > 0 }
             => _values.TryGetValue(code, out int current)
                 ? item.Options.FirstOrDefault(option => option.ReadValue == current)?.Label
@@ -537,7 +560,7 @@ public partial class MainWindow : Window
         {
             bool selected = ReferenceEquals(visual.Item, item);
             visual.Button.Background = selected ? RowSelected : Brushes.Transparent;
-            visual.Check.Text = visual.Item.IsChecked ? "✓" : string.Empty;
+            visual.Check.Text = visual.Item.IsChecked || IsPresetSelected(visual.Item) ? "✓" : string.Empty;
         }
 
         BuildDetail(item);
@@ -659,11 +682,16 @@ public partial class MainWindow : Window
         foreach (OsdOption option in item.Options ?? Array.Empty<OsdOption>())
         {
             bool customRgb = option.OpensCustomRgb;
-            bool writable = code is not null && option.Value is not null;
+            bool hasPreset = option.PresetBrightness is not null && option.PresetContrast is not null;
+            bool writable = (code is not null && option.Value is not null) || hasPreset;
             bool enabled = writable || customRgb;
-            bool selected = live is int value && option.ReadValue is int readValue
-                ? readValue == value
-                : option.IsChecked;
+            bool selected = hasPreset
+                ? option.PresetBrightness is not null
+                    && _presetSelections.TryGetValue(item.Name, out string? presetLabel)
+                    && presetLabel == option.Label
+                : live is int value && option.ReadValue is int readValue
+                    ? readValue == value
+                    : option.IsChecked;
 
             var button = new Button
             {
@@ -729,14 +757,38 @@ public partial class MainWindow : Window
             {
                 button.Click += (_, _) => ShowCustomRgbDetail();
             }
+            else if (hasPreset && option.PresetBrightness is int presetBrightness && option.PresetContrast is int presetContrast)
+            {
+                button.Click += async (_, _) =>
+                {
+                    await ApplyPresetAsync(item.Name, presetBrightness, presetContrast, option.Label);
+                };
+            }
 
             DetailPanel.Children.Add(button);
         }
 
-        if (item.Options is { Count: > 0 } && code is null)
+        if (item.Options is { Count: > 0 } && code is null && !HasPresetOptions(item))
         {
             AddUnsupportedNote();
         }
+    }
+
+    private async Task ApplyPresetAsync(string itemName, int brightness, int contrast, string label)
+    {
+        if (!_ddc.IsConnected)
+        {
+            SetStatus("Not connected — change was not sent");
+            return;
+        }
+
+        // OSD presets (Game Mode, Pro Mode) drive brightness/contrast internally; the
+        // reachable DDC/CI surface for them is therefore the mapped brightness/contrast pair.
+        await WriteAsync(0x10, brightness);
+        await WriteAsync(0x12, contrast);
+
+        _presetSelections[itemName] = label;
+        RefreshCurrentPage();
     }
 
     private void ShowCustomRgbDetail()

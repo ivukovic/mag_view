@@ -61,7 +61,9 @@ code in `0x00`–`0xFF` was polled. None of the control codes moved. Only `0x10`
 | Game Mode: RTS | 80 | 80 |
 | Game Mode: RPG | 80 | 60 |
 
-Those presets are therefore shown for reference but cannot be selected over DDC/CI.
+Those presets are therefore selectable in the app: Game Mode and Pro Mode map onto Brightness and
+Contrast, and choosing a preset writes the measured pair over DDC/CI. Night Vision, AI Vision and
+the remaining OSD-only entries have no reachable control and stay display-only.
 
 ## Advertised capabilities
 
