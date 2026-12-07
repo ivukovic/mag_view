@@ -1,0 +1,1472 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
+using Brush = System.Windows.Media.Brush;
+using Brushes = System.Windows.Media.Brushes;
+using MsiMagControl.Models;
+using MsiMagControl.Osd;
+using MsiMagControl.Services;
+using Forms = System.Windows.Forms;
+
+namespace MsiMagControl;
+
+public partial class MainWindow : Window
+{
+    // Theme brushes are resolved from the application resources so the UI follows the Windows palette.
+    private static Brush TextMain => Resource("ThemeText", Brushes.White);
+    private static Brush TextMuted => Resource("ThemeTextSecondary", Brushes.LightGray);
+    private static Brush TextDim => Resource("ThemeTextDisabled", Brushes.Gray);
+    private static Brush Accent => Resource("ThemeAccent", Brushes.DodgerBlue);
+    private static Brush RowSelected => Resource("ThemeSelected", Brushes.SteelBlue);
+    private static Brush Success => Resource("ThemeSuccess", Brushes.LightGreen);
+    private static Brush Warning => Resource("ThemeWarning", Brushes.Orange);
+    private static Brush Border => Resource("ThemeBorder", Brushes.Gray);
+    private static Brush Surface => Resource("ThemeSurface", Brushes.Black);
+    private static Brush SurfaceAlt => Resource("ThemeSurfaceAlt", Brushes.Black);
+    private static Brush Control => Resource("ThemeControl", Brushes.Black);
+
+    private readonly DdcService _ddc = new();
+    private readonly ProfileStore _profileStore = new();
+    private readonly List<Profile> _profiles = new();
+    private readonly Dictionary<byte, int> _values = new();
+    private readonly Dictionary<byte, int> _maximums = new();
+    private readonly List<RowVisual> _rowVisuals = new();
+    private readonly DispatcherTimer _writeTimer = new() { Interval = TimeSpan.FromMilliseconds(170) };
+
+    private Forms.NotifyIcon? _tray;
+    private OsdPage? _currentPage;
+    private OsdItem? _selectedItem;
+    private TextBlock? _exitHintLabel;
+    private byte _pendingCode;
+    private int _pendingValue;
+    private bool _suppressSliderEvents;
+    private bool _exitRequested;
+    private bool _allowClose;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+
+        SourceInitialized += (_, _) => AppTheme.TintTitleBar(this);
+
+        _writeTimer.Tick += WriteTimer_Tick;
+        BuildHints();
+        SetupTray();
+
+        Closing += MainWindow_Closing;
+        if (Application.Current is not null)
+        {
+            Application.Current.SessionEnding += (_, _) =>
+            {
+                _exitRequested = true;
+                _allowClose = true;
+            };
+        }
+
+        Loaded += async (_, _) =>
+        {
+            UpdateDisplayHeader();
+            LoadProfiles();
+            ShowPage(OsdCatalog.Pages[0]);
+            await ConnectAndReadAsync();
+        };
+    }
+
+    private static Brush Resource(string key, Brush fallback) =>
+        Application.Current?.TryFindResource(key) as Brush ?? fallback;
+
+    // ---------------------------------------------------------------- connection
+
+    private async Task ConnectAndReadAsync()
+    {
+        SetStatus("Connecting to DDC/CI…");
+
+        try
+        {
+            bool connected = await Task.Run(_ddc.Connect);
+            UpdateConnectionUi();
+
+            if (!connected)
+            {
+                SetStatus("No DDC/CI monitor found. Enable DDC/CI in the monitor OSD and reconnect.");
+                return;
+            }
+
+            await ReadAllAsync();
+            SetStatus($"Connected to {_ddc.SelectedName}");
+        }
+        catch (Exception exception)
+        {
+            UpdateConnectionUi();
+            SetStatus($"DDC/CI error: {exception.Message}");
+        }
+    }
+
+    private async Task ReadAllAsync()
+    {
+        if (!_ddc.IsConnected) return;
+
+        try
+        {
+            byte[] codes = OsdCatalog.ReadCodes.ToArray();
+            var readings = await Task.Run(() =>
+                codes.Select(code => (Code: code, Reading: _ddc.Read(code))).ToArray());
+
+            foreach ((byte code, VcpReading? reading) in readings)
+            {
+                if (reading is not { } value) continue;
+
+                _values[code] = value.Current;
+                if (value.Maximum > 0)
+                {
+                    _maximums[code] = value.Maximum;
+                }
+            }
+
+            UpdateHeaderValues();
+            RefreshCurrentPage();
+        }
+        catch (Exception exception)
+        {
+            SetStatus($"Could not read monitor settings: {exception.Message}");
+        }
+    }
+
+    private void UpdateConnectionUi()
+    {
+        bool connected = _ddc.IsConnected;
+        ConnectionText.Text = connected ? "● Connected" : "● Not connected";
+        ConnectionText.Foreground = connected ? Success : Warning;
+        ConnectionText.ToolTip = connected ? _ddc.SelectedName : null;
+        ConnectionText.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
+        ReconnectButton.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
+
+        MonitorButton.Visibility = _ddc.Monitors.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        MonitorButton.Content = $"Monitor {_ddc.SelectedIndex + 1}/{_ddc.Monitors.Count} ▾";
+    }
+
+    private void UpdateDisplayHeader()
+    {
+        DisplayInfo.DisplayMode? mode = DisplayInfo.TryGetPrimaryMode();
+        ResolutionText.Text = mode is { } display
+            ? $"{display.Width} × {display.Height}"
+            : "—";
+        RefreshText.Text = mode is { RefreshHz: > 0 } refresh
+            ? $"{refresh.RefreshHz} Hz"
+            : "—";
+
+        ProModeText.Text = "Office";
+        HdrText.Text = "OFF";
+        FreeSyncText.Text = "OFF";
+        UpdateHeaderValues();
+    }
+
+    private void UpdateHeaderValues()
+    {
+        InputText.Text = _values.TryGetValue(OsdCatalog.InputSourceCode, out int input)
+            ? InputName(input)
+            : "—";
+    }
+
+    private static string InputName(int value) => value switch
+    {
+        15 => "DP",
+        17 => "HDMI 1",
+        18 => "HDMI 2",
+        _ => "AUTO",
+    };
+
+    // ---------------------------------------------------------------- navigation
+
+    private void ShowPage(OsdPage page)
+    {
+        _currentPage = page;
+        _selectedItem = null;
+        _rowVisuals.Clear();
+        ItemsPanel.Children.Clear();
+        DetailPanel.Children.Clear();
+        if (_exitHintLabel is not null)
+        {
+            _exitHintLabel.Text = "EXIT";
+        }
+
+        BuildNav();
+
+        if (page.IsProfiles)
+        {
+            ScrollHint.Visibility = Visibility.Collapsed;
+            BuildProfilesPage();
+        }
+        else
+        {
+            foreach (OsdItem item in page.Items)
+            {
+                ItemsPanel.Children.Add(BuildItemRow(item));
+            }
+
+            ScrollHint.Visibility = page.Items.Count >= 7 ? Visibility.Visible : Visibility.Collapsed;
+
+            if (page.Items.Count > 0)
+            {
+                OsdItem initial = page.Items.FirstOrDefault(item =>
+                    item.Kind == OsdItemKind.Action
+                    && item.VcpCode == OsdCatalog.InputSourceCode
+                    && item.ActionValue is int input
+                    && _values.TryGetValue(OsdCatalog.InputSourceCode, out int active)
+                    && active == input) ?? page.Items[0];
+
+                SelectItem(initial);
+            }
+        }
+
+        ItemsScroll.ScrollToTop();
+        DetailScroll.ScrollToTop();
+    }
+
+    private void BuildNav()
+    {
+        NavPanel.Children.Clear();
+        IEnumerable<OsdPage> pages = OsdCatalog.Pages.Append(OsdCatalog.ProfilesPage);
+
+        foreach (OsdPage page in pages)
+        {
+            bool active = ReferenceEquals(page, _currentPage);
+
+            var button = new Button
+            {
+                Style = (Style)FindResource(active ? "NavButtonActive" : "NavButton"),
+                Height = 42,
+                Margin = new Thickness(0, 1, 0, 1),
+                Tag = page,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            };
+
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            var icon = new TextBlock
+            {
+                Text = page.Icon,
+                FontSize = 15,
+                Foreground = active ? Accent : TextMuted,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            grid.Children.Add(icon);
+
+            var title = new TextBlock
+            {
+                Text = page.Title,
+                FontSize = 14,
+                Foreground = active ? TextMain : TextMuted,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 8, 0),
+            };
+            Grid.SetColumn(title, 1);
+            grid.Children.Add(title);
+
+            button.Content = grid;
+            button.Click += (_, _) => ShowPage(page);
+            NavPanel.Children.Add(button);
+        }
+    }
+
+    private void BuildHints()
+    {
+        HintsPanel.Children.Clear();
+        AddHint("✕", "EXIT");
+        AddHint("↕", "MOVE");
+        AddHint("●", "ENTER");
+    }
+
+    private void AddHint(string glyph, string label)
+    {
+        var panel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Margin = new Thickness(0, 0, 0, 18),
+        };
+
+        panel.Children.Add(new Border
+        {
+            Width = 30,
+            Height = 30,
+            CornerRadius = new CornerRadius(15),
+            BorderBrush = TextMuted,
+            BorderThickness = new Thickness(1),
+            Background = SurfaceAlt,
+            Child = new TextBlock
+            {
+                Text = glyph,
+                FontSize = 12,
+                Foreground = TextMain,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        });
+
+        var labelBlock = new TextBlock
+        {
+            Text = label,
+            FontSize = 10,
+            Foreground = TextMuted,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0, 0, 0),
+        };
+        panel.Children.Add(labelBlock);
+
+        if (label == "EXIT")
+        {
+            _exitHintLabel = labelBlock;
+        }
+
+        HintsPanel.Children.Add(panel);
+    }
+
+    // ---------------------------------------------------------------- rows
+
+    private sealed record RowVisual(
+        OsdItem Item,
+        Button Button,
+        TextBlock Check,
+        TextBlock ValueLabel,
+        TextBlock NameLabel,
+        TextBlock Status,
+        Border? Badge);
+
+    private Button BuildItemRow(OsdItem item)
+    {
+        var button = new Button
+        {
+            Style = (Style)FindResource("RowButton"),
+            Height = 38,
+            Margin = new Thickness(0, 1, 0, 1),
+            Tag = item,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        };
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var check = new TextBlock
+        {
+            Text = string.Empty,
+            FontSize = 13,
+            Foreground = TextMain,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        grid.Children.Add(check);
+
+        var name = new TextBlock
+        {
+            Text = item.Name,
+            FontSize = 14,
+            Foreground = TextMuted,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(10, 0, 12, 0),
+        };
+        Grid.SetColumn(name, 1);
+        grid.Children.Add(name);
+
+        // Status glyph: ● live over DDC/CI, › opens a submenu, ✕ display-only.
+        var status = new TextBlock
+        {
+            Text = string.Empty,
+            FontSize = 12,
+            Foreground = TextDim,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 0),
+        };
+        Grid.SetColumn(status, 2);
+        grid.Children.Add(status);
+
+        var value = new TextBlock
+        {
+            Text = GetItemValue(item),
+            FontSize = 12,
+            Foreground = TextDim,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = item.Kind == OsdItemKind.Toggle
+                ? new Thickness(0)
+                : new Thickness(0, 0, 12, 0),
+        };
+
+        Border? badge = null;
+        if (item.Kind == OsdItemKind.Toggle)
+        {
+            badge = new Border
+            {
+                BorderBrush = Border,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(2),
+                Padding = new Thickness(5, 1, 5, 1),
+                Margin = new Thickness(0, 0, 12, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = value,
+            };
+            Grid.SetColumn(badge, 3);
+            grid.Children.Add(badge);
+        }
+        else
+        {
+            Grid.SetColumn(value, 3);
+            grid.Children.Add(value);
+        }
+
+        button.Content = grid;
+        button.Click += (_, _) => SelectItem(item);
+
+        var visual = new RowVisual(item, button, check, value, name, status, badge);
+        UpdateRowStatus(visual);
+        _rowVisuals.Add(visual);
+        return button;
+    }
+
+    private bool IsDdcReadable(OsdItem item) =>
+        item.VcpCode is byte code
+        && item.Kind != OsdItemKind.Submenu
+        && _values.ContainsKey(code);
+
+    private bool IsDdcWritable(OsdItem item) =>
+        IsDdcReadable(item) && !item.IsReadOnly;
+
+    /// <summary>
+    /// Keeps the row marker honest: ● writable over DDC/CI, ○ readable but read-only,
+    /// › opens a submenu, ✕ not exposed by the monitor.
+    /// </summary>
+    private void UpdateRowStatus(RowVisual visual)
+    {
+        bool submenu = visual.Item.Kind == OsdItemKind.Submenu;
+        bool readable = IsDdcReadable(visual.Item);
+        bool writable = IsDdcWritable(visual.Item);
+
+        visual.Status.Text = submenu ? "›" : writable ? "●" : readable ? "○" : "✕";
+        visual.Status.Foreground = submenu ? TextMuted : writable ? Accent : readable ? TextMuted : TextDim;
+        visual.NameLabel.Foreground = writable || readable || submenu ? TextMain : TextMuted;
+
+        if (visual.Item.Kind == OsdItemKind.Toggle)
+        {
+            bool on = visual.ValueLabel.Text == "ON";
+            visual.ValueLabel.Foreground = readable ? (on ? Accent : TextMuted) : TextDim;
+
+            if (visual.Badge is not null)
+            {
+                visual.Badge.BorderBrush = readable ? (on ? Accent : Border) : Border;
+            }
+        }
+        else
+        {
+            visual.ValueLabel.Foreground = readable ? TextMain : TextDim;
+        }
+
+        visual.Button.Opacity = readable || submenu ? 1.0 : 0.82;
+        visual.Button.ToolTip = readable
+            ? (writable ? null : "Read-only over DDC/CI — the value is read from the monitor but writes are ignored")
+            : (submenu ? null : "Not available over DDC/CI — shown for reference");
+    }
+
+    private string GetItemValue(OsdItem item) => item.Kind switch
+    {
+        OsdItemKind.Slider when item.VcpCode is byte code
+            => _values.TryGetValue(code, out int current)
+                ? current.ToString(CultureInfo.InvariantCulture)
+                : "—",
+        OsdItemKind.Choices when item.VcpCode is byte code && item.Options is { Count: > 0 }
+            => _values.TryGetValue(code, out int current)
+                ? item.Options.FirstOrDefault(option => option.ReadValue == current)?.Label
+                    ?? current.ToString(CultureInfo.InvariantCulture)
+                : item.Options.FirstOrDefault(option => option.IsChecked)?.Label ?? string.Empty,
+        OsdItemKind.Choices => item.Options?.FirstOrDefault(option => option.IsChecked)?.Label ?? string.Empty,
+        OsdItemKind.Toggle when item.VcpCode is byte code
+            => _values.TryGetValue(code, out int toggle)
+                ? (toggle != 0 ? "ON" : "OFF")
+                : item.StaticValue ?? "OFF",
+        OsdItemKind.Toggle => item.StaticValue ?? "OFF",
+        _ => string.Empty,
+    };
+
+    private void SelectItem(OsdItem item)
+    {
+        _selectedItem = item;
+
+        foreach (RowVisual visual in _rowVisuals)
+        {
+            bool selected = ReferenceEquals(visual.Item, item);
+            visual.Button.Background = selected ? RowSelected : Brushes.Transparent;
+            visual.Check.Text = visual.Item.IsChecked ? "✓" : string.Empty;
+        }
+
+        BuildDetail(item);
+    }
+
+    private void RefreshCurrentPage()
+    {
+        if (_currentPage is null) return;
+
+        if (_currentPage.IsProfiles)
+        {
+            BuildProfilesPage();
+            return;
+        }
+
+        foreach (RowVisual visual in _rowVisuals)
+        {
+            visual.ValueLabel.Text = GetItemValue(visual.Item);
+            UpdateRowStatus(visual);
+        }
+
+        if (_selectedItem is not null)
+        {
+            BuildDetail(_selectedItem);
+        }
+    }
+
+    // ---------------------------------------------------------------- detail
+
+    private void BuildDetail(OsdItem item)
+    {
+        DetailPanel.Children.Clear();
+
+        if (_exitHintLabel is not null)
+        {
+            _exitHintLabel.Text = item.Kind == OsdItemKind.Submenu ? "BACK" : "EXIT";
+        }
+
+        AddDetailTitle(item.Name);
+
+        switch (item.Kind)
+        {
+            case OsdItemKind.Slider:
+                AddSliderBlock(item);
+                break;
+
+            case OsdItemKind.Choices:
+            case OsdItemKind.Submenu:
+                AddOptions(item);
+                break;
+
+            case OsdItemKind.Action:
+                AddActionDetail(item);
+                break;
+
+            default:
+                // Readable toggles show the value read from the monitor, even when writes are ignored.
+                if (item.Kind == OsdItemKind.Toggle && IsDdcReadable(item))
+                {
+                    AddStaticValue(GetItemValue(item));
+
+                    if (!IsDdcWritable(item))
+                    {
+                        AddReadOnlyNote();
+                    }
+
+                    break;
+                }
+
+                if (!string.IsNullOrWhiteSpace(item.StaticValue) && item.StaticValue != "●")
+                {
+                    AddStaticValue(item.StaticValue);
+                }
+
+                if (!string.IsNullOrWhiteSpace(item.InfoText))
+                {
+                    DetailPanel.Children.Add(new TextBlock
+                    {
+                        Text = item.InfoText,
+                        FontSize = 11,
+                        Foreground = TextMuted,
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 0, 0, 10),
+                    });
+                }
+
+                if (_currentPage?.Title != "PIP/PBP")
+                {
+                    AddUnsupportedNote();
+                }
+                break;
+        }
+
+        if (_currentPage?.Note is not null)
+        {
+            DetailPanel.Children.Add(BuildNote(_currentPage.Note));
+        }
+    }
+
+    private void AddDetailTitle(string text)
+    {
+        DetailPanel.Children.Add(new TextBlock
+        {
+            Text = text,
+            FontSize = 20,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = TextMain,
+            Margin = new Thickness(0, 0, 0, 14),
+        });
+    }
+
+    private void AddOptions(OsdItem item)
+    {
+        byte? code = item.VcpCode;
+        int? live = code is byte vcpCode && _values.TryGetValue(vcpCode, out int current)
+            ? current
+            : null;
+
+        foreach (OsdOption option in item.Options ?? Array.Empty<OsdOption>())
+        {
+            bool customRgb = option.OpensCustomRgb;
+            bool writable = code is not null && option.Value is not null;
+            bool enabled = writable || customRgb;
+            bool selected = live is int value && option.ReadValue is int readValue
+                ? readValue == value
+                : option.IsChecked;
+
+            var button = new Button
+            {
+                Style = (Style)FindResource("OptionButton"),
+                Height = 34,
+                Margin = new Thickness(0, 1, 0, 1),
+                IsEnabled = enabled,
+                Opacity = enabled ? 1 : (selected ? 0.95 : 0.7),
+                Background = selected ? RowSelected : Brushes.Transparent,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            };
+
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var check = new TextBlock
+            {
+                Text = selected ? "✓" : string.Empty,
+                FontSize = 13,
+                Foreground = TextMain,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            grid.Children.Add(check);
+
+            var label = new TextBlock
+            {
+                Text = option.Label,
+                FontSize = 13,
+                Foreground = selected ? TextMain : TextMuted,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            Grid.SetColumn(label, 1);
+            grid.Children.Add(label);
+
+            var status = new TextBlock
+            {
+                Text = customRgb ? "›" : writable ? "●" : "✕",
+                FontSize = 11,
+                Foreground = customRgb ? TextMuted : writable ? Accent : TextDim,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 4, 0),
+            };
+            Grid.SetColumn(status, 2);
+            grid.Children.Add(status);
+
+            button.Content = grid;
+
+            if (code is byte target && option.Value is int writeValue)
+            {
+                button.Click += async (_, _) =>
+                {
+                    bool ok = await WriteChoiceAsync(target, writeValue, option.Label);
+                    if (ok && customRgb)
+                    {
+                        ShowCustomRgbDetail();
+                    }
+                };
+            }
+            else if (customRgb)
+            {
+                button.Click += (_, _) => ShowCustomRgbDetail();
+            }
+
+            DetailPanel.Children.Add(button);
+        }
+
+        if (item.Options is { Count: > 0 } && code is null)
+        {
+            AddUnsupportedNote();
+        }
+    }
+
+    private void ShowCustomRgbDetail()
+    {
+        DetailPanel.Children.Clear();
+        if (_exitHintLabel is not null)
+        {
+            _exitHintLabel.Text = "BACK";
+        }
+
+        AddDetailTitle("Custom RGB");
+        DetailPanel.Children.Add(new TextBlock
+        {
+            Text = "Fine-tune the RGB gain over DDC/CI (0x16 / 0x18 / 0x1A). Custom RGB is active while Color Temperature is set to Custom.",
+            FontSize = 11,
+            Foreground = TextMuted,
+            Margin = new Thickness(0, 0, 0, 12),
+        });
+
+        foreach (OsdItem item in OsdCatalog.CustomRgbItems)
+        {
+            AddSliderBlock(item, showName: true);
+        }
+    }
+
+    private void AddSliderBlock(OsdItem item, bool showName = false)
+    {
+        byte? code = item.VcpCode;
+        int maximum = SliderMaximum(item);
+        int current = code is byte value && _values.TryGetValue(value, out int stored)
+            ? Math.Clamp(stored, 0, maximum)
+            : 0;
+
+        if (showName)
+        {
+            DetailPanel.Children.Add(new TextBlock
+            {
+                Text = item.Name,
+                FontSize = 11,
+                Foreground = TextMuted,
+                Margin = new Thickness(0, 8, 0, 2),
+            });
+        }
+
+        var row = new Grid { Margin = new Thickness(0, showName ? 0 : 6, 0, 8) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(46) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        bool writable = IsDdcWritable(item);
+
+        var valueLabel = new TextBlock
+        {
+            Text = current.ToString(CultureInfo.InvariantCulture),
+            FontSize = 15,
+            Foreground = writable ? TextMain : TextDim,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        row.Children.Add(valueLabel);
+
+        var slider = new Slider
+        {
+            Style = (Style)FindResource("OsdSlider"),
+            Minimum = 0,
+            Maximum = maximum,
+            Value = current,
+            IsEnabled = writable,
+            IsMoveToPointEnabled = true,
+            SmallChange = 1,
+            LargeChange = Math.Max(1, maximum / 10),
+        };
+        Grid.SetColumn(slider, 1);
+        row.Children.Add(slider);
+
+        _suppressSliderEvents = true;
+        slider.ValueChanged += (_, eventArgs) =>
+        {
+            int newValue = (int)Math.Round(eventArgs.NewValue);
+            valueLabel.Text = newValue.ToString(CultureInfo.InvariantCulture);
+
+            if (_suppressSliderEvents || code is not byte vcp) return;
+
+            _values[vcp] = newValue;
+            ScheduleWrite(vcp, newValue);
+        };
+        _suppressSliderEvents = false;
+
+        DetailPanel.Children.Add(row);
+
+        if (code is null)
+        {
+            AddUnsupportedNote();
+        }
+    }
+
+    private int SliderMaximum(OsdItem item)
+    {
+        if (item.VcpCode is byte code && _maximums.TryGetValue(code, out int maximum) && maximum > 0)
+        {
+            return maximum;
+        }
+
+        return item.DefaultMaximum > 0 ? item.DefaultMaximum : 100;
+    }
+
+    private void AddActionDetail(OsdItem item)
+    {
+        if (item.VcpCode != OsdCatalog.InputSourceCode || item.ActionValue is not int input)
+        {
+            AddUnsupportedNote();
+            return;
+        }
+
+        bool active = _values.TryGetValue(OsdCatalog.InputSourceCode, out int current) && current == input;
+
+        DetailPanel.Children.Add(new TextBlock
+        {
+            Text = active
+                ? "This input is currently active."
+                : $"Switch the monitor to {item.Name}?",
+            FontSize = 12,
+            Foreground = active ? Success : TextMuted,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 12),
+        });
+
+        var button = new Button
+        {
+            Style = (Style)FindResource("ActionButton"),
+            Content = active ? "Active input" : $"Switch to {item.Name}",
+            IsEnabled = !active && _ddc.IsConnected,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        button.Click += async (_, _) => await SwitchInputAsync(item, button);
+        DetailPanel.Children.Add(button);
+
+        DetailPanel.Children.Add(new TextBlock
+        {
+            Text = "Input switching uses DDC/CI VCP 0x60. The monitor may briefly lose signal.",
+            FontSize = 10,
+            Foreground = TextDim,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 12, 0, 0),
+        });
+    }
+
+    private async Task SwitchInputAsync(OsdItem item, Button button)
+    {
+        if (item.ActionValue is not int input) return;
+
+        button.IsEnabled = false;
+
+        try
+        {
+            bool ok = await Task.Run(() => _ddc.TrySet(OsdCatalog.InputSourceCode, input));
+
+            if (ok)
+            {
+                _values[OsdCatalog.InputSourceCode] = input;
+                UpdateHeaderValues();
+                SetStatus($"Input switched to {item.Name}");
+            }
+            else
+            {
+                SetStatus($"{item.Name}: monitor rejected the input switch");
+            }
+        }
+        catch (Exception exception)
+        {
+            SetStatus($"{item.Name}: input switch failed — {exception.Message}");
+        }
+
+        RefreshCurrentPage();
+    }
+
+    private void AddStaticValue(string value)
+    {
+        DetailPanel.Children.Add(new TextBlock
+        {
+            Text = value,
+            FontSize = 26,
+            Foreground = TextDim,
+            Margin = new Thickness(0, 0, 0, 10),
+        });
+    }
+
+    private void AddUnsupportedNote()
+    {
+        DetailPanel.Children.Add(new Border
+        {
+            BorderBrush = Border,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(2),
+            Padding = new Thickness(8, 5, 8, 5),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 10, 0, 0),
+            Child = new TextBlock
+            {
+                Text = "✕  Not available over DDC/CI — shown for reference.",
+                FontSize = 10,
+                Foreground = TextDim,
+                TextWrapping = TextWrapping.Wrap,
+            },
+        });
+    }
+
+    private void AddReadOnlyNote()
+    {
+        DetailPanel.Children.Add(new Border
+        {
+            BorderBrush = Border,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(2),
+            Padding = new Thickness(8, 5, 8, 5),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 10, 0, 0),
+            Child = new TextBlock
+            {
+                Text = "○  Read-only over DDC/CI — the value is read from the monitor, but this monitor ignores writes.",
+                FontSize = 10,
+                Foreground = TextDim,
+                TextWrapping = TextWrapping.Wrap,
+            },
+        });
+    }
+
+    private TextBlock BuildNote(string text) => new()
+    {
+        Text = text,
+        FontSize = 12,
+        Foreground = TextMain,
+        TextWrapping = TextWrapping.Wrap,
+        LineHeight = 22,
+        Margin = new Thickness(0, 0, 0, 10),
+    };
+
+    // ---------------------------------------------------------------- writes
+
+    private void ScheduleWrite(byte code, int value)
+    {
+        _pendingCode = code;
+        _pendingValue = value;
+        _writeTimer.Stop();
+        _writeTimer.Start();
+    }
+
+    private async Task<bool> WriteChoiceAsync(byte code, int value, string label)
+    {
+        if (!_ddc.IsConnected)
+        {
+            SetStatus("Not connected — change was not sent");
+            return false;
+        }
+
+        try
+        {
+            bool ok = await Task.Run(() => _ddc.TrySet(code, value));
+            if (!ok)
+            {
+                SetStatus($"{OsdCatalog.Describe(code)}: monitor rejected the value");
+                return false;
+            }
+
+            // The MAG reports a different value space for Color Temperature reads,
+            // so use the actual value instead of the one that was written.
+            VcpReading? actual = await Task.Run(() => _ddc.Read(code));
+            if (actual is { } reading)
+            {
+                _values[code] = reading.Current;
+            }
+
+            UpdateHeaderValues();
+            SetStatus($"{OsdCatalog.Describe(code)}: {label}");
+            RefreshCurrentPage();
+            return true;
+        }
+        catch (Exception exception)
+        {
+            SetStatus($"{OsdCatalog.Describe(code)}: write failed — {exception.Message}");
+            return false;
+        }
+    }
+
+    private async void WriteTimer_Tick(object? sender, EventArgs eventArgs)
+    {
+        _writeTimer.Stop();
+        await WriteAsync(_pendingCode, _pendingValue);
+    }
+
+    private async Task WriteAsync(byte code, int value)
+    {
+        if (!_ddc.IsConnected)
+        {
+            SetStatus("Not connected — change was not sent");
+            return;
+        }
+
+        int maximum = _maximums.TryGetValue(code, out int reported) && reported > 0 ? reported : 100;
+        value = Math.Clamp(value, 0, maximum);
+
+        try
+        {
+            bool ok = await Task.Run(() => _ddc.TrySet(code, value));
+            if (ok)
+            {
+                _values[code] = value;
+                SetStatus($"{OsdCatalog.Describe(code)}: {value}");
+            }
+            else
+            {
+                VcpReading? actual = await Task.Run(() => _ddc.Read(code));
+                if (actual is { } reading)
+                {
+                    _values[code] = reading.Current;
+                }
+
+                SetStatus($"{OsdCatalog.Describe(code)}: monitor rejected the value");
+                RefreshCurrentPage();
+            }
+        }
+        catch (Exception exception)
+        {
+            SetStatus($"{OsdCatalog.Describe(code)}: write failed — {exception.Message}");
+        }
+    }
+
+    // ---------------------------------------------------------------- profiles
+
+    private void LoadProfiles()
+    {
+        ProfileLoadResult result = _profileStore.Load();
+        _profiles.Clear();
+        _profiles.AddRange(result.Profiles);
+
+        if (result.Error is not null)
+        {
+            SetStatus(result.Error);
+        }
+    }
+
+    private void BuildProfilesPage()
+    {
+        ItemsPanel.Children.Clear();
+        DetailPanel.Children.Clear();
+
+        ItemsPanel.Children.Add(new TextBlock
+        {
+            Text = "Saved profiles",
+            FontSize = 18,
+            Foreground = TextMain,
+            Margin = new Thickness(4, 2, 0, 4),
+        });
+
+        ItemsPanel.Children.Add(new TextBlock
+        {
+            Text = "Snapshots of brightness, contrast, color temperature, RGB gain, language and FreeSync.",
+            FontSize = 10,
+            Foreground = TextDim,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(4, 0, 0, 12),
+        });
+
+        var save = new Button
+        {
+            Style = (Style)FindResource("ActionButton"),
+            Content = "Save current settings",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(4, 0, 0, 14),
+        };
+        save.Click += SaveProfile_Click;
+        ItemsPanel.Children.Add(save);
+
+        if (_profiles.Count == 0)
+        {
+            ItemsPanel.Children.Add(new TextBlock
+            {
+                Text = "No profiles yet.",
+                FontSize = 12,
+                Foreground = TextDim,
+                Margin = new Thickness(4, 6, 0, 0),
+            });
+        }
+
+        foreach (Profile profile in _profiles.OrderByDescending(item => item.SavedAt).ToList())
+        {
+            ItemsPanel.Children.Add(BuildProfileCard(profile));
+        }
+
+        DetailPanel.Children.Add(new TextBlock
+        {
+            Text = "Profiles",
+            FontSize = 20,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = TextMain,
+            Margin = new Thickness(0, 0, 0, 14),
+        });
+
+        DetailPanel.Children.Add(new TextBlock
+        {
+            Text = "Profiles store every readable picture setting: Brightness, Contrast, Color Temperature, " +
+                   "RGB gain, Language and FreeSync. Input Source is excluded so applying a profile cannot " +
+                   "black out the screen. FreeSync is stored for reference but is never written back.",
+            FontSize = 11,
+            Foreground = TextMuted,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 10),
+        });
+
+        DetailPanel.Children.Add(new TextBlock
+        {
+            Text = $"Profile file:\n{_profileStore.FilePath}",
+            FontSize = 10,
+            Foreground = TextDim,
+            TextWrapping = TextWrapping.Wrap,
+        });
+    }
+
+    private Border BuildProfileCard(Profile profile)
+    {
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var info = new StackPanel { Margin = new Thickness(4, 2, 12, 2) };
+        info.Children.Add(new TextBlock
+        {
+            Text = profile.Name,
+            FontSize = 13,
+            Foreground = TextMain,
+        });
+        info.Children.Add(new TextBlock
+        {
+            Text = profile.SavedAt.ToString("g", CultureInfo.CurrentCulture),
+            FontSize = 9,
+            Foreground = TextDim,
+        });
+        grid.Children.Add(info);
+
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+
+        var apply = new Button
+        {
+            Style = (Style)FindResource("ActionButton"),
+            Content = "Apply",
+            FontSize = 10,
+            Padding = new Thickness(8, 4, 8, 4),
+            IsEnabled = _ddc.IsConnected,
+        };
+        apply.Click += async (_, _) => await ApplyProfileAsync(profile, apply);
+        actions.Children.Add(apply);
+
+        var delete = new Button
+        {
+            Style = (Style)FindResource("ActionButton"),
+            Content = "Delete",
+            FontSize = 10,
+            Padding = new Thickness(8, 4, 8, 4),
+        };
+        delete.Click += (_, _) => DeleteProfile(profile);
+        actions.Children.Add(delete);
+
+        Grid.SetColumn(actions, 1);
+        grid.Children.Add(actions);
+
+        return new Border
+        {
+            Background = SurfaceAlt,
+            BorderBrush = Border,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(3),
+            Padding = new Thickness(6, 4, 6, 4),
+            Margin = new Thickness(4, 0, 4, 6),
+            Child = grid,
+        };
+    }
+
+    private void SaveProfile_Click(object sender, RoutedEventArgs eventArgs)
+    {
+        var dialog = new NameDialog("Save profile", $"Profile {_profiles.Count + 1}")
+        {
+            Owner = this,
+        };
+
+        if (dialog.ShowDialog() != true) return;
+
+        var values = new Dictionary<string, int>();
+        foreach (byte code in OsdCatalog.ProfileCodes)
+        {
+            if (_values.TryGetValue(code, out int value))
+            {
+                values[$"{code:X2}"] = value;
+            }
+        }
+
+        if (values.Count == 0)
+        {
+            SetStatus("No readable picture settings — connect to the monitor first");
+            return;
+        }
+
+        Profile? existing = _profiles.FirstOrDefault(
+            profile => profile.Name.Equals(dialog.Value, StringComparison.OrdinalIgnoreCase));
+
+        if (existing is not null)
+        {
+            existing.Values = values;
+            existing.SavedAt = DateTime.Now;
+        }
+        else
+        {
+            _profiles.Add(new Profile
+            {
+                Name = dialog.Value,
+                Values = values,
+                SavedAt = DateTime.Now,
+            });
+        }
+
+        if (PersistProfiles())
+        {
+            SetStatus($"Profile \"{dialog.Value}\" saved");
+        }
+
+        BuildProfilesPage();
+    }
+
+    private async Task ApplyProfileAsync(Profile profile, Button button)
+    {
+        if (!_ddc.IsConnected)
+        {
+            SetStatus("Not connected — profile was not applied");
+            return;
+        }
+
+        button.IsEnabled = false;
+        var failures = new List<string>();
+
+        try
+        {
+            var entries = (profile.Values ?? new Dictionary<string, int>()).ToArray();
+            foreach ((string key, int storedValue) in entries
+                .OrderBy(pair => byte.TryParse(pair.Key, NumberStyles.HexNumber,
+                    CultureInfo.InvariantCulture, out byte rankCode)
+                        ? OsdCatalog.ProfileApplyRank(rankCode)
+                        : 9))
+            {
+                if (!byte.TryParse(key, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out byte code))
+                {
+                    continue;
+                }
+
+                // A profile must never switch the input and black out the display.
+                if (code == OsdCatalog.InputSourceCode) continue;
+
+                // Read-only codes (FreeSync) are stored for reference but never written back.
+                if (!OsdCatalog.IsProfileWritable(code)) continue;
+
+                // Color Temperature uses 4–7 on read but 8/5/4/11 on write.
+                int value = OsdCatalog.ProfileWriteValue(code, storedValue);
+                if (_maximums.TryGetValue(code, out int maximum) && maximum > 0)
+                {
+                    value = Math.Clamp(value, 0, maximum);
+                }
+
+                bool ok = await Task.Run(() => _ddc.TrySet(code, value));
+
+                // Always use the value the monitor reports, not the one that was written.
+                VcpReading? actual = await Task.Run(() => _ddc.Read(code));
+                if (actual is { } reading)
+                {
+                    _values[code] = reading.Current;
+                }
+
+                if (!ok)
+                {
+                    failures.Add(OsdCatalog.Describe(code));
+                }
+            }
+
+            UpdateHeaderValues();
+            SetStatus(failures.Count == 0
+                ? $"Profile \"{profile.Name}\" applied"
+                : $"Profile \"{profile.Name}\" applied; rejected: {string.Join(", ", failures)}");
+        }
+        catch (Exception exception)
+        {
+            SetStatus($"Profile \"{profile.Name}\" failed: {exception.Message}");
+        }
+        finally
+        {
+            RefreshCurrentPage();
+        }
+    }
+
+    private void DeleteProfile(Profile profile)
+    {
+        MessageBoxResult answer = MessageBox.Show(
+            this,
+            $"Delete profile \"{profile.Name}\"?",
+            "MSI MAG Control",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (answer != MessageBoxResult.Yes) return;
+
+        _profiles.Remove(profile);
+        if (PersistProfiles())
+        {
+            SetStatus($"Profile \"{profile.Name}\" deleted");
+        }
+
+        BuildProfilesPage();
+    }
+
+    private bool PersistProfiles()
+    {
+        if (_profileStore.TrySave(_profiles, out string? error))
+        {
+            return true;
+        }
+
+        SetStatus(error ?? "Could not save profiles");
+        return false;
+    }
+
+    // ---------------------------------------------------------------- shell events
+
+    private void SetStatus(string text) => StatusText.Text = text;
+
+    private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs eventArgs)
+    {
+        if (eventArgs.ChangedButton != MouseButton.Left) return;
+
+        try
+        {
+            DragMove();
+        }
+        catch (InvalidOperationException)
+        {
+            // The mouse button was released before the drag started.
+        }
+    }
+
+    private void Minimize_Click(object sender, RoutedEventArgs eventArgs) => HideToTray();
+
+    private void Close_Click(object sender, RoutedEventArgs eventArgs) => HideToTray();
+
+    private void HideToTray()
+    {
+        Hide();
+        _tray?.ShowBalloonTip(1200, "MSI MAG Control", "Still running in the notification area.", Forms.ToolTipIcon.Info);
+    }
+
+    private void MonitorButton_Click(object sender, RoutedEventArgs eventArgs)
+    {
+        var menu = new ContextMenu();
+
+        for (int index = 0; index < _ddc.Monitors.Count; index++)
+        {
+            int monitorIndex = index;
+            var item = new MenuItem
+            {
+                Header = $"{index + 1}. {_ddc.Monitors[index].Description}",
+                IsCheckable = true,
+                IsChecked = index == _ddc.SelectedIndex,
+            };
+            item.Click += async (_, _) =>
+            {
+                _ddc.Select(monitorIndex);
+                UpdateConnectionUi();
+                await ReadAllAsync();
+                SetStatus($"Using {_ddc.SelectedName}");
+            };
+            menu.Items.Add(item);
+        }
+
+        if (menu.Items.Count == 0)
+        {
+            menu.Items.Add(new MenuItem { Header = "No DDC/CI monitors", IsEnabled = false });
+        }
+
+        menu.PlacementTarget = MonitorButton;
+        menu.IsOpen = true;
+    }
+
+    private async void Reconnect_Click(object sender, RoutedEventArgs eventArgs)
+    {
+        ReconnectButton.IsEnabled = false;
+        try
+        {
+            await ConnectAndReadAsync();
+        }
+        catch (Exception exception)
+        {
+            SetStatus($"Reconnect failed: {exception.Message}");
+        }
+        finally
+        {
+            ReconnectButton.IsEnabled = true;
+        }
+    }
+
+    private void SetupTray()
+    {
+        System.Drawing.Icon icon = System.Drawing.SystemIcons.Application;
+        try
+        {
+            if (Environment.ProcessPath is { Length: > 0 } exe)
+            {
+                icon = System.Drawing.Icon.ExtractAssociatedIcon(exe) ?? icon;
+            }
+        }
+        catch (ArgumentException)
+        {
+            // Fall back to the stock icon if the executable has no icon resource.
+        }
+
+        _tray = new Forms.NotifyIcon
+        {
+            Text = "MSI MAG Control",
+            Icon = icon,
+            Visible = true,
+        };
+
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("Open MSI MAG Control", null, (_, _) => Dispatcher.Invoke(ShowFromTray));
+        menu.Items.Add("Exit", null, (_, _) => Dispatcher.Invoke(ExitApplication));
+        _tray.ContextMenuStrip = menu;
+        _tray.DoubleClick += (_, _) => Dispatcher.Invoke(ShowFromTray);
+    }
+
+    private void ShowFromTray()
+    {
+        Show();
+        WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    private void ExitApplication()
+    {
+        _exitRequested = true;
+        _allowClose = true;
+        if (_tray is not null)
+        {
+            _tray.Visible = false;
+            _tray.Dispose();
+            _tray = null;
+        }
+
+        Application.Current.Shutdown();
+    }
+
+    private void MainWindow_Closing(object? sender, CancelEventArgs eventArgs)
+    {
+        if (_exitRequested || _allowClose)
+        {
+            _ddc.Dispose();
+            _tray?.Dispose();
+            _tray = null;
+            return;
+        }
+
+        eventArgs.Cancel = true;
+        HideToTray();
+    }
+}
