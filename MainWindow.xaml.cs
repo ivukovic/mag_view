@@ -285,8 +285,6 @@ public partial class MainWindow : Window
         // Joystick diagram from the monitor OSD: a highlighted segment shows which
         // direction/button to use, exactly like the legend printed on the display.
         AddHint("EXIT", left: true);
-        AddHint("MOVE", top: true, bottom: true);
-        AddHint("ENTER", center: true, left: true, right: true);
     }
 
     private void AddHint(
@@ -598,7 +596,7 @@ public partial class MainWindow : Window
 
         if (_exitHintLabel is not null)
         {
-            _exitHintLabel.Text = item.Kind == OsdItemKind.Submenu ? "BACK" : "EXIT";
+            _exitHintLabel.Text = "EXIT";
         }
 
         AddDetailTitle(item.Name);
@@ -798,7 +796,7 @@ public partial class MainWindow : Window
         DetailPanel.Children.Clear();
         if (_exitHintLabel is not null)
         {
-            _exitHintLabel.Text = "BACK";
+            _exitHintLabel.Text = "EXIT";
         }
 
         AddDetailTitle("Custom RGB");
