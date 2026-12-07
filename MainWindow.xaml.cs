@@ -537,7 +537,9 @@ public partial class MainWindow : Window
                 ? current.ToString(CultureInfo.InvariantCulture)
                 : "—",
         OsdItemKind.Choices when HasPresetOptions(item) && item.Options is { Count: > 0 }
-            => _presetSelections.TryGetValue(item.Name, out string? presetLabel) ? presetLabel : string.Empty,
+            => _presetSelections.TryGetValue(item.Name, out string? presetLabel) && presetLabel is not null
+                ? presetLabel
+                : item.Options.FirstOrDefault(option => option.IsChecked)?.Label ?? string.Empty,
         OsdItemKind.Choices when item.VcpCode is byte code && item.Options is { Count: > 0 }
             => _values.TryGetValue(code, out int current)
                 ? item.Options.FirstOrDefault(option => option.ReadValue == current)?.Label
