@@ -3,13 +3,26 @@
 A Windows desktop control panel for the **MSI MAG 321CQF E18** that rebuilds the monitor's
 own on-screen menu and drives the settings that are actually reachable over **DDC/CI**.
 
-The UI follows the monitor OSD page for page. Entries the monitor does not expose over
+The UI follows the monitor OSD page for page. Basic picture controls that are verified
+over DDC/CI are interactive. Advanced OSD entries that the monitor does not expose over
 DDC/CI stay visible where they belong, but are clearly marked, dimmed and non-interactive —
 nothing pretends to work when it does not.
 
 ![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 ![License](https://img.shields.io/badge/license-MIT-green)
+
+## Download
+
+**Latest release:** [Download MSI MAG Control for Windows](https://github.com/ivukovic/mag_view/releases/latest)
+
+1. Download `MSI MAG Control.exe` from the latest GitHub Release.
+2. Run the executable on Windows 10/11 (x64).
+3. Enable **DDC/CI** in the monitor's OSD if the app cannot detect the display.
+
+The release is a single-file, self-contained Windows x64 build. No separate .NET runtime installation is required. The `.pdb` debugging file is not needed to run the application.
+
+> The application has been tested with the MSI MAG 321CQF E18 (firmware FW.013). Other monitor models and firmware versions are not verified.
 
 ![Gaming page](docs/screenshot-gaming.png)
 
@@ -136,15 +149,22 @@ Run from source:
 dotnet run --project .\MSI_MAG_Control.csproj
 ```
 
-Create a self-contained x64 build:
+Create a single-file, self-contained x64 build:
 
 ```powershell
-dotnet publish .\MSI_MAG_Control.csproj -c Release -r win-x64 --self-contained true `
-  -o .\publish\win-x64
+dotnet publish .\MSI_MAG_Control.csproj `
+  -c Release `
+  -r win-x64 `
+  --self-contained true `
+  -p:PublishSingleFile=true `
+  -p:IncludeNativeLibrariesForSelfExtract=true `
+  -p:EnableCompressionInSingleFile=true `
+  -o .\publish\single
 ```
 
-The executable is written to `publish\win-x64\MSI MAG Control.exe`. Because it is
-self-contained, it runs on any Windows 10/11 x64 machine without installing .NET.
+The executable is written to `publish\single\MSI MAG Control.exe`. It includes the .NET
+runtime and application dependencies, so users do not need to install .NET separately.
+The `.pdb` file is for debugging and does not need to be distributed.
 
 ## Usage
 
