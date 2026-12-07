@@ -1299,7 +1299,7 @@ public partial class MainWindow : Window
 
                 if (!ok)
                 {
-                    failures.Add(LocalizationService.T("Osd." + OsdCatalog.Describe(code)));
+                    failures.Add(OsdCatalog.Describe(code));
                 }
             }
 

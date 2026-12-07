@@ -1,3 +1,5 @@
+using MsiMagControl.Services;
+
 namespace MsiMagControl.Osd;
 
 /// <summary>
@@ -81,7 +83,9 @@ public static class OsdCatalog
         => Pages.SelectMany(page => page.Items).FirstOrDefault(item => item.VcpCode == code)
            ?? CustomRgbItems.FirstOrDefault(item => item.VcpCode == code);
 
-    public static string Describe(byte code) => FindByCode(code)?.Name ?? $"VCP 0x{code:X2}";
+    public static string Describe(byte code) => FindByCode(code)?.Name is { } name
+        ? LocalizationService.T("Osd." + name)
+        : $"VCP 0x{code:X2}";
 
     private static IReadOnlyList<OsdPage> BuildPages() => new[]
     {
