@@ -295,6 +295,7 @@ public partial class MainWindow : Window
 
         StatusText.Text = LocalizationService.T("Status.Ready");
 
+        BuildNav();
         RefreshCurrentPage();
     }
 
