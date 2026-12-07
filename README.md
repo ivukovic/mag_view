@@ -14,9 +14,9 @@ nothing pretends to work when it does not.
 
 ## Download
 
-**Latest release:** [Download MSI MAG Control for Windows](https://github.com/ivukovic/mag_view/releases/latest)
+**Latest release:** [Download MSI MAG Control for Windows](https://github.com/ivukovic/mag_view/releases/latest/download/MSI%20MAG%20Control.exe)
 
-1. Download `MSI MAG Control.exe` from the latest GitHub Release.
+Click the link above to download `MSI MAG Control.exe` directly. No need to browse the Releases page.
 2. Run the executable on Windows 10/11 (x64).
 3. Enable **DDC/CI** in the monitor's OSD if the app cannot detect the display.
 
