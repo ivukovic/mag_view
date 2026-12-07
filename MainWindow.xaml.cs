@@ -41,7 +41,6 @@ public partial class MainWindow : Window
     private Forms.NotifyIcon? _tray;
     private OsdPage? _currentPage;
     private OsdItem? _selectedItem;
-    private TextBlock? _exitHintLabel;
     private byte _pendingCode;
     private int _pendingValue;
     private bool _suppressSliderEvents;
@@ -56,7 +55,6 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) => AppTheme.TintTitleBar(this);
 
         _writeTimer.Tick += WriteTimer_Tick;
-        BuildHints();
         SetupTray();
 
         Closing += MainWindow_Closing;
@@ -129,6 +127,14 @@ public partial class MainWindow : Window
                 }
             }
 
+            // Initialize UI language from the monitor's OSD language (VCP 0xCC).
+            if (_values.TryGetValue(0xCC, out int langCode))
+            {
+                LocalizationService.Set(LocalizationService.CodeToCulture((byte)langCode));
+            }
+
+            ApplyLocalization();
+
             UpdateHeaderValues();
             RefreshCurrentPage();
         }
@@ -141,14 +147,14 @@ public partial class MainWindow : Window
     private void UpdateConnectionUi()
     {
         bool connected = _ddc.IsConnected;
-        ConnectionText.Text = connected ? "● Connected" : "● Not connected";
+        ConnectionText.Text = connected ? $"● {LocalizationService.T("Status.Connected")}" : $"● {LocalizationService.T("Status.NotConnected")}";
         ConnectionText.Foreground = connected ? Success : Warning;
         ConnectionText.ToolTip = connected ? _ddc.SelectedName : null;
         ConnectionText.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
         ReconnectButton.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
 
         MonitorButton.Visibility = _ddc.Monitors.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-        MonitorButton.Content = $"Monitor {_ddc.SelectedIndex + 1}/{_ddc.Monitors.Count} ▾";
+        MonitorButton.Content = $"{LocalizationService.T("Btn.Monitor")} {_ddc.SelectedIndex + 1}/{_ddc.Monitors.Count} ▾";
     }
 
     private void UpdateDisplayHeader()
@@ -191,10 +197,6 @@ public partial class MainWindow : Window
         _rowVisuals.Clear();
         ItemsPanel.Children.Clear();
         DetailPanel.Children.Clear();
-        if (_exitHintLabel is not null)
-        {
-            _exitHintLabel.Text = "EXIT";
-        }
 
         BuildNav();
 
@@ -278,88 +280,21 @@ public partial class MainWindow : Window
         }
     }
 
-    private void BuildHints()
+    private void ApplyLocalization()
     {
-        HintsPanel.Children.Clear();
+        Title = LocalizationService.T("App.Title");
+        HeaderProMode.Text = LocalizationService.T("Header.ProMode");
+        HeaderFreeSync.Text = LocalizationService.T("Header.FreeSync");
+        HeaderHdr.Text = LocalizationService.T("Header.HDR");
+        HeaderInput.Text = LocalizationService.T("Header.Input");
+        LegendDdc.Text = LocalizationService.T("Legend.Ddc");
+        LegendReadOnly.Text = LocalizationService.T("Legend.ReadOnly");
+        LegendUnavailable.Text = LocalizationService.T("Legend.Unavailable");
+        ReconnectButton.Content = LocalizationService.T("Btn.Reconnect");
+        FirmwareText.Text = LocalizationService.T("Footer.Firmware");
 
-        // Joystick diagram from the monitor OSD: a highlighted segment shows which
-        // direction/button to use, exactly like the legend printed on the display.
-        AddHint("EXIT", left: true);
-    }
-
-    private void AddHint(
-        string label,
-        bool top = false,
-        bool bottom = false,
-        bool left = false,
-        bool right = false,
-        bool center = false)
-    {
-        var panel = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Margin = new Thickness(0, 0, 0, 16),
-        };
-
-        panel.Children.Add(BuildJoystickIcon(top, bottom, left, right, center));
-
-        var labelBlock = new TextBlock
-        {
-            Text = label,
-            FontSize = 10,
-            Foreground = Accent,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(10, 0, 0, 0),
-        };
-        panel.Children.Add(labelBlock);
-
-        if (label == "EXIT")
-        {
-            _exitHintLabel = labelBlock;
-        }
-
-        HintsPanel.Children.Add(panel);
-    }
-
-    private static Path JoystickSegment(string data, bool active) => new()
-    {
-        Data = Geometry.Parse(data),
-        Fill = active ? TextMain : TextDim,
-        Stretch = Stretch.None,
-    };
-
-    private static Canvas BuildJoystickIcon(
-        bool top, bool bottom, bool left, bool right, bool center)
-    {
-        var canvas = new Canvas { Width = 32, Height = 32 };
-
-        canvas.Children.Add(JoystickSegment("M7,2 L25,2 L22,8 L10,8 Z", top));
-        canvas.Children.Add(JoystickSegment("M10,24 L22,24 L25,30 L7,30 Z", bottom));
-        canvas.Children.Add(JoystickSegment("M2,7 L8,11 L8,21 L2,25 Z", left));
-        canvas.Children.Add(JoystickSegment("M30,7 L24,11 L24,21 L30,25 Z", right));
-
-        var button = new Border
-        {
-            Width = 16,
-            Height = 14,
-            CornerRadius = new CornerRadius(2),
-            BorderBrush = center ? TextMain : TextDim,
-            BorderThickness = new Thickness(center ? 1.6 : 1),
-            Child = new TextBlock
-            {
-                Text = "OK",
-                FontSize = 8,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = center ? TextMain : TextDim,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
-        };
-        Canvas.SetLeft(button, 8);
-        Canvas.SetTop(button, 9);
-        canvas.Children.Add(button);
-
-        return canvas;
+        if (StatusText.Text == LocalizationService.T("Status.Ready"))
+            StatusText.Text = LocalizationService.T("Status.Ready");
     }
 
     // ---------------------------------------------------------------- rows
@@ -594,11 +529,6 @@ public partial class MainWindow : Window
     {
         DetailPanel.Children.Clear();
 
-        if (_exitHintLabel is not null)
-        {
-            _exitHintLabel.Text = "EXIT";
-        }
-
         AddDetailTitle(item.Name);
 
         switch (item.Kind)
@@ -794,10 +724,6 @@ public partial class MainWindow : Window
     private void ShowCustomRgbDetail()
     {
         DetailPanel.Children.Clear();
-        if (_exitHintLabel is not null)
-        {
-            _exitHintLabel.Text = "EXIT";
-        }
 
         AddDetailTitle("Custom RGB");
         DetailPanel.Children.Add(new TextBlock
@@ -1057,6 +983,13 @@ public partial class MainWindow : Window
             if (actual is { } reading)
             {
                 _values[code] = reading.Current;
+
+                // When the OSD language (0xCC) changes, switch the app UI to match.
+                if (code == 0xCC)
+                {
+                    LocalizationService.Set(LocalizationService.CodeToCulture((byte)reading.Current));
+                    ApplyLocalization();
+                }
             }
 
             UpdateHeaderValues();

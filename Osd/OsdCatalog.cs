@@ -176,12 +176,6 @@ public static class OsdCatalog
                         new OsdOption { Label = "Português", Value = 0x08, ReadValue = 0x08 },
                     },
                 },
-                Choices("Transparency", "—", "—", "0", "20", "40", "60", "80", "100"),
-                Choices("OSD Time out", "10S", "5S", "10S", "15S", "20S", "30S"),
-                Choices("Power Button", "Standby", "Standby", "Off"),
-                Toggle("Info. On Screen", "OFF"),
-                Toggle("HDMI CEC", "OFF"),
-                new OsdItem { Name = "Reset", Kind = OsdItemKind.Action, InfoText = "Resets the monitor OSD settings." },
             },
         },
     };
