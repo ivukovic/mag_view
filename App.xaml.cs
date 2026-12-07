@@ -1,4 +1,7 @@
+using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
 using MsiMagControl.Services;
@@ -7,8 +10,32 @@ namespace MsiMagControl;
 
 public partial class App : Application
 {
+    private static Mutex? _instanceMutex;
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
+
+    private const int SW_RESTORE = 9;
+
     protected override void OnStartup(StartupEventArgs eventArgs)
     {
+        // Single instance: if another instance is already running, bring it to front and exit.
+        _instanceMutex = new Mutex(true, "MSI_MAG_Control_SingleInstance", out bool createdNew);
+        if (!createdNew)
+        {
+            BringExistingInstanceToFront();
+            _instanceMutex.Close();
+            _instanceMutex = null;
+            Shutdown();
+            return;
+        }
+
         // Follow the current Windows light/dark theme and accent colour.
         AppTheme.Apply(Resources);
 
@@ -16,6 +43,32 @@ public partial class App : Application
 
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
+    }
+
+    private static void BringExistingInstanceToFront()
+    {
+        var current = Process.GetCurrentProcess();
+        foreach (var process in Process.GetProcessesByName(current.ProcessName))
+        {
+            if (process.Id == current.Id || process.HasExited)
+                continue;
+
+            IntPtr hWnd = process.MainWindowHandle;
+            if (hWnd != IntPtr.Zero)
+            {
+                if (IsIconic(hWnd))
+                    ShowWindow(hWnd, SW_RESTORE);
+                SetForegroundWindow(hWnd);
+            }
+            break;
+        }
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _instanceMutex?.Close();
+        _instanceMutex = null;
+        base.OnExit(e);
     }
 
     private static string LogPath => Path.Combine(

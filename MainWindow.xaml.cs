@@ -127,6 +127,10 @@ public partial class MainWindow : Window
                 }
             }
 
+            // Detekuje koji preset je trenutno aktivan na monitoru po Brightness/Contrast,
+            // tako da zaglavlje pri startu pokazuje stvarno stanje, a ne "Office".
+            DetectActivePreset();
+
             // Initialize UI language from the monitor's OSD language (VCP 0xCC).
             if (_values.TryGetValue(0xCC, out int langCode))
             {
@@ -178,6 +182,108 @@ public partial class MainWindow : Window
         InputText.Text = _values.TryGetValue(OsdCatalog.InputSourceCode, out int input)
             ? InputName(input)
             : "—";
+
+        // Prikazuje aktivan preset (Gaming / Professional) ako je neki odabran.
+        if (_presetSelections.TryGetValue("Game Mode", out string? gameLabel) && !string.IsNullOrEmpty(gameLabel))
+        {
+            HeaderProMode.Text = LocalizationService.T("Header.GameMode");
+            ProModeText.Text = gameLabel;
+        }
+        else if (_presetSelections.TryGetValue("Pro Mode", out string? proLabel) && !string.IsNullOrEmpty(proLabel))
+        {
+            HeaderProMode.Text = LocalizationService.T("Header.ProMode");
+            ProModeText.Text = proLabel;
+        }
+        else
+        {
+            HeaderProMode.Text = LocalizationService.T("Header.ProMode");
+            ProModeText.Text = "Office";
+        }
+
+        // Footer: Brightness, Contrast, Color Temperature.
+        BrightnessText.Text = _values.TryGetValue(0x10, out int brightness) ? brightness.ToString() : "—";
+        ContrastText.Text = _values.TryGetValue(0x12, out int contrast) ? contrast.ToString() : "—";
+        ColorTempText.Text = GetColorTempLabel();
+
+        // FreeSync čitanje iz VCP 0xE6 (već se čita pri startu).
+        if (_values.TryGetValue(0xE6, out int freeSync))
+        {
+            FreeSyncText.Text = freeSync != 0 ? "ON" : "OFF";
+        }
+        else
+        {
+            FreeSyncText.Text = "OFF";
+        }
+
+        HdrText.Text = "OFF";
+    }
+
+    /// <summary>
+    /// Detekuje koji preset (Game Mode / Pro Mode) je trenutno aktivan na monitoru
+    /// po Brightness (0x10) i Contrast (0x12) vrednostima, i upisuje ga u
+    /// _presetSelections tako da zaglavlje pri startu pokazuje stvarno stanje.
+    /// </summary>
+    private void DetectActivePreset()
+    {
+        if (!_values.TryGetValue(0x10, out int brightness) || !_values.TryGetValue(0x12, out int contrast))
+        {
+            return;
+        }
+
+        // Game Mode presets: brightness -> contrast
+        var gamePresets = new Dictionary<string, (int brightness, int contrast)>
+        {
+            { "User", (70, 70) },
+            { "FPS", (90, 70) },
+            { "Racing", (85, 80) },
+            { "RTS", (80, 80) },
+            { "RPG", (80, 60) },
+        };
+
+        // Pro Mode presets: brightness -> contrast
+        var proPresets = new Dictionary<string, (int brightness, int contrast)>
+        {
+            { "Office", (50, 70) },
+            { "Anti-Blue", (60, 60) },
+            { "Movie", (70, 70) },
+            { "sRGB", (70, 70) },
+            { "Eco", (50, 70) },
+            { "User", (70, 70) },
+        };
+
+        // Game Mode ima prioritet jer "User" (70,70) postoji i u Pro Modeu.
+        foreach ((string label, (int b, int c)) in gamePresets)
+        {
+            if (brightness == b && contrast == c)
+            {
+                _presetSelections["Game Mode"] = label;
+                _presetSelections.Remove("Pro Mode");
+                return;
+            }
+        }
+
+        foreach ((string label, (int b, int c)) in proPresets)
+        {
+            if (brightness == b && contrast == c)
+            {
+                _presetSelections["Pro Mode"] = label;
+                _presetSelections.Remove("Game Mode");
+                return;
+            }
+        }
+    }
+
+    private string GetColorTempLabel()
+    {
+        if (!_values.TryGetValue(0x14, out int value)) return "—";
+        return value switch
+        {
+            4 => LocalizationService.T("Osd.Cool"),
+            5 => LocalizationService.T("Osd.Normal"),
+            6 => LocalizationService.T("Osd.Warm"),
+            7 => LocalizationService.T("Osd.Custom RGB"),
+            _ => value.ToString(),
+        };
     }
 
     private static string InputName(int value) => value switch
@@ -229,6 +335,8 @@ public partial class MainWindow : Window
 
         ItemsScroll.ScrollToTop();
         DetailScroll.ScrollToTop();
+
+        UpdateHeaderValues();
     }
 
     private void BuildNav()
@@ -263,9 +371,22 @@ public partial class MainWindow : Window
             };
             grid.Children.Add(icon);
 
+            string titleText = LocalizationService.T("Page." + page.Title);
+            if (active)
+            {
+                if (page.Title == "Gaming" && _presetSelections.TryGetValue("Game Mode", out string? gamePreset) && !string.IsNullOrEmpty(gamePreset))
+                {
+                    titleText += $" • {gamePreset}";
+                }
+                else if (page.Title == "Professional" && _presetSelections.TryGetValue("Pro Mode", out string? proPreset) && !string.IsNullOrEmpty(proPreset))
+                {
+                    titleText += $" • {proPreset}";
+                }
+            }
+
             var title = new TextBlock
             {
-                Text = LocalizationService.T("Page." + page.Title),
+                Text = titleText,
                 FontSize = 14,
                 Foreground = active ? TextMain : TextMuted,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -408,7 +529,10 @@ public partial class MainWindow : Window
         && _values.ContainsKey(code);
 
     private bool IsDdcWritable(OsdItem item) =>
-        IsDdcReadable(item) && !item.IsReadOnly
+        item.VcpCode is byte code
+        && item.Kind != OsdItemKind.Submenu
+        && _values.ContainsKey(code)   // mora se moći pročiti sa monora pre nego što se upiše
+        && !item.IsReadOnly
         || HasPresetOptions(item);
 
     private static bool HasPresetOptions(OsdItem item) =>
@@ -515,9 +639,15 @@ public partial class MainWindow : Window
 
         foreach (RowVisual visual in _rowVisuals)
         {
+            visual.NameLabel.Text = LocalizationService.T("Osd." + visual.Item.Name);
             visual.ValueLabel.Text = GetItemValue(visual.Item);
             UpdateRowStatus(visual);
         }
+
+        UpdateHeaderValues();
+
+        // Osveži navigaciju tako da aktivan preset bude vidan pored Naziva stranice.
+        BuildNav();
 
         if (_selectedItem is not null)
         {
@@ -531,7 +661,7 @@ public partial class MainWindow : Window
     {
         DetailPanel.Children.Clear();
 
-        AddDetailTitle(item.Name);
+        AddDetailTitle(LocalizationService.T("Osd." + item.Name));
 
         switch (item.Kind)
         {
@@ -720,6 +850,12 @@ public partial class MainWindow : Window
         await WriteAsync(0x12, contrast);
 
         _presetSelections[itemName] = label;
+
+        // Samo jedan preset može biti aktivan istovremeno: ako je odabran Gaming,
+        // briše se Professional i obrnuto.
+        var other = itemName == "Game Mode" ? "Pro Mode" : "Game Mode";
+        _presetSelections.Remove(other);
+
         RefreshCurrentPage();
     }
 
@@ -754,7 +890,7 @@ public partial class MainWindow : Window
         {
             DetailPanel.Children.Add(new TextBlock
             {
-                Text = item.Name,
+                Text = LocalizationService.T("Osd." + item.Name),
                 FontSize = 11,
                 Foreground = TextMuted,
                 Margin = new Thickness(0, 8, 0, 2),
@@ -1030,6 +1166,7 @@ public partial class MainWindow : Window
             {
                 _values[code] = value;
                 SetStatus(string.Format(LocalizationService.T("Status.ValueSet"), OsdCatalog.Describe(code), value));
+                UpdateHeaderValues();
             }
             else
             {

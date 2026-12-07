@@ -20,12 +20,16 @@ project keeps the familiar layout on the desktop and adds what the built-in menu
 
 - mouse and keyboard control without reaching for the joystick;
 - named profiles that can be saved and re-applied in one click;
-- an honest view of which settings the monitor actually exposes over DDC/CI.
+- an honest view of which settings the monitor actually exposes over DDC/CI;
+- live footer readout of Brightness, Contrast and Color Temperature that updates as you change values.
 
 ## Features
 
 - **OSD-style interface** — the same pages, rows, values and joystick legend as the monitor:
   Gaming, Professional, Image and Settings.
+- **Header preset readout** — the header shows which preset is active (`Gaming • FPS`,
+  `Professional • User`, etc.). Presets are exclusive: selecting a Gaming preset clears
+  Professional and vice versa. The preset is detected from the monitor at startup.
 - **Native Windows shell** — standard title bar and caption buttons, Windows controls, and a
   palette that follows the current Windows light/dark theme and accent colour.
 - **Honest capability model** — only controls with a verified VCP mapping become interactive.
@@ -40,6 +44,21 @@ project keeps the familiar layout on the desktop and adds what the built-in menu
 - **Tray integration** — closing the window keeps the app running in the notification area.
 - **Crash log** — unexpected errors are written to
   `%LOCALAPPDATA%\MSI MAG Control\crash.log` instead of failing silently.
+- **Single instance** — starting a second instance focuses the already running window
+  instead of opening a duplicate.
+
+## Footer readout
+
+The bottom right of the window shows live values that update whenever a setting changes:
+
+```
+Brightness: 70   Contrast: 70   Color Temp: Normal   FW.013
+```
+
+- **Brightness** — VCP `0x10`, read and written live from the monitor.
+- **Contrast** — VCP `0x12`, read and written live from the monitor.
+- **Color Temp** — VCP `0x14`, shown as Cool / Normal / Warm / Custom RGB.
+- **FW.013** — firmware version for reference.
 
 ## Verified DDC/CI support
 
@@ -71,7 +90,7 @@ the app because the monitor provides no verified DDC/CI mapping:
 - **Gaming** — Night Vision, AI Vision, Response Time, MPRT, Refresh Rate, Alarm Clock,
   Smart Crosshair, HDMI Console Mode
 - **Professional** — Low Blue Light, HDCR, MPRT, Image Enhancement
-- **Image** — Screen Size, Sharpness
+- **Image** — Screen Size
 - **Settings** — Transparency, OSD Time out, Power Button, Info. On Screen, HDMI CEC, Reset
 
 Input Source and PIP/PBP are not part of the menu in this build. The active input is still shown
@@ -89,6 +108,13 @@ in the header for reference.
 Read-only rows show the live value but are not interactive. Display-only rows are dimmed, show
 a tooltip and repeat the explanation in the detail panel. A small legend in the navigation
 footer (`● DDC/CI`, `○ read-only`, `✕ unavailable`) keeps the meaning visible.
+
+## Localization
+
+The app mirrors the 8 languages the monitor exposes via VCP `0xCC` so the UI stays in sync with
+the monitor OSD language: English, Simplified Chinese, French, German, Italian, Spanish,
+Russian and Portuguese. Changing the OSD language on the monitor (or selecting it in the app)
+refreshes all visible text, including page titles, row names, headers and footer labels.
 
 ## Requirements
 
@@ -117,11 +143,13 @@ dotnet publish .\MSI_MAG_Control.csproj -c Release -r win-x64 --self-contained t
   -o .\publish\win-x64
 ```
 
-The executable is written to `publish\win-x64\MSI MAG Control.exe`.
+The executable is written to `publish\win-x64\MSI MAG Control.exe`. Because it is
+self-contained, it runs on any Windows 10/11 x64 machine without installing .NET.
 
 ## Usage
 
-1. Start the app. The footer shows the connection state and the selected monitor.
+1. Start the app. The header shows the active preset, the footer shows connection state and live
+   Brightness / Contrast / Color Temperature.
 2. Pick a page in the left navigation.
 3. Select a row. Interactive rows open a slider or an option list in the right-hand panel.
 4. Slider changes are sent automatically after a short debounce.
@@ -160,7 +188,25 @@ with earlier builds. Rejected controls are listed in the status bar after an app
 | “No DDC/CI monitor found” | Enable DDC/CI in the monitor OSD, use a direct DP/HDMI cable, press **RECONNECT** |
 | “monitor rejected the value” | The firmware accepted the command but ignored it; verify in the monitor OSD |
 | A slider is disabled (`✕`) | The monitor did not return a value for that VCP code, so the app cannot know what to write |
-| Values look stale | Press **RECONNECT** to re-read every supported code |
+| Footer values look stale | Change the value again or press **RECONNECT** to re-read every supported code |
+| Second app start does nothing | The app allows only one instance; the existing window is brought to front instead |
+
+## Limitations and known issues
+
+| Issue | Detail |
+|-------|--------|
+| **Sharpness (VCP `0x87`)** | The MAG 321CQF E18 does not reply to `0x87`. The row stays visible but is marked `✕` (display-only) and cannot be changed. The app now checks that a value was actually read before allowing any write, so no false "live" control is shown. |
+| **FreeSync (VCP `0xE6`)** | Readable live, but the monitor firmware ignores writes. Marked `○` read-only. |
+| **Saturation / Hue** | Not exposed by the monitor (`0x8A`, `0x90` no reply). |
+| **Input Source** | Read for the header only. Switching is not exposed as a full OSD page in this build. |
+| **DDC/CI transport** | Requires a direct DisplayPort or HDMI path. Adapters, KVMs and some docks drop DDC/CI. |
+| **Platform** | Windows 10 / 11 x64 only. .NET 10 SDK required to build. |
+| **Single instance** | Only one window can run at a time; a second start focuses the existing window. |
+
+## What was changed (latest)
+
+- **Sharpness fix**: `IsDdcWritable` now requires that a VCP value was actually read from the monitor (`_values.ContainsKey(code)`) before a control is treated as writable. Sharpness (`0x87`) no longer shows as `●` writable when the monitor does not reply; it is correctly shown as `✕` display-only.
+- **Publish**: self-contained `win-x64` publish produces `publish\win-x64\MSI MAG Control.exe` which runs without a separate .NET runtime.
 
 ## Project layout
 
@@ -172,6 +218,7 @@ Services/         DDC/CI access, profile persistence, display information and Wi
 App.xaml          Theme resources and native-looking button, slider and text-box styles
 MainWindow.xaml   OSD shell: header, navigation, content, joystick legend, footer
 docs/             Capability matrix and screenshots
+CHANGELOG.md      List of user-requested fixes and build history
 ```
 
 See [`docs/DDC-SUPPORT.md`](docs/DDC-SUPPORT.md) for the capability matrix and the reasoning
