@@ -11,11 +11,6 @@ nothing pretends to work when it does not.
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-> **Note:** The `docs/screenshot-gaming.png` and `docs/screenshot-image.png` screenshots are older
-> and may not reflect the current UI state (for example Sharpness now shows as `✕` display-only
-> when the monitor does not reply to VCP `0x87`). They will be replaced with fresh screenshots
-> in a future release.
-
 ## Why
 
 MSI's OSD is the only official way to change most of the monitor's picture settings. This
