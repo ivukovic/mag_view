@@ -83,7 +83,7 @@ public partial class MainWindow : Window
 
     private async Task ConnectAndReadAsync()
     {
-        SetStatus("Connecting to DDC/CI…");
+        SetStatus(LocalizationService.T("Status.Connecting"));
 
         try
         {
@@ -92,17 +92,17 @@ public partial class MainWindow : Window
 
             if (!connected)
             {
-                SetStatus("No DDC/CI monitor found. Enable DDC/CI in the monitor OSD and reconnect.");
+                SetStatus(LocalizationService.T("Status.NoMonitor"));
                 return;
             }
 
             await ReadAllAsync();
-            SetStatus($"Connected to {_ddc.SelectedName}");
+            SetStatus(string.Format(LocalizationService.T("Status.ConnectedTo"), _ddc.SelectedName));
         }
         catch (Exception exception)
         {
             UpdateConnectionUi();
-            SetStatus($"DDC/CI error: {exception.Message}");
+            SetStatus(string.Format(LocalizationService.T("Status.DdcError"), exception.Message));
         }
     }
 
@@ -140,7 +140,7 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            SetStatus($"Could not read monitor settings: {exception.Message}");
+            SetStatus(string.Format(LocalizationService.T("Status.ReadError"), exception.Message));
         }
     }
 
@@ -265,7 +265,7 @@ public partial class MainWindow : Window
 
             var title = new TextBlock
             {
-                Text = page.Title,
+                Text = LocalizationService.T("Page." + page.Title),
                 FontSize = 14,
                 Foreground = active ? TextMain : TextMuted,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -293,8 +293,9 @@ public partial class MainWindow : Window
         ReconnectButton.Content = LocalizationService.T("Btn.Reconnect");
         FirmwareText.Text = LocalizationService.T("Footer.Firmware");
 
-        if (StatusText.Text == LocalizationService.T("Status.Ready"))
-            StatusText.Text = LocalizationService.T("Status.Ready");
+        StatusText.Text = LocalizationService.T("Status.Ready");
+
+        RefreshCurrentPage();
     }
 
     // ---------------------------------------------------------------- rows
@@ -337,7 +338,7 @@ public partial class MainWindow : Window
 
         var name = new TextBlock
         {
-            Text = item.Name,
+            Text = LocalizationService.T("Osd." + item.Name),
             FontSize = 14,
             Foreground = TextMuted,
             VerticalAlignment = VerticalAlignment.Center,
@@ -651,7 +652,7 @@ public partial class MainWindow : Window
 
             var label = new TextBlock
             {
-                Text = option.Label,
+                Text = LocalizationService.TO(option.Label),
                 FontSize = 13,
                 Foreground = selected ? TextMain : TextMuted,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -708,7 +709,7 @@ public partial class MainWindow : Window
     {
         if (!_ddc.IsConnected)
         {
-            SetStatus("Not connected — change was not sent");
+            SetStatus(LocalizationService.T("Status.NotConnectedWrite"));
             return;
         }
 
@@ -725,10 +726,10 @@ public partial class MainWindow : Window
     {
         DetailPanel.Children.Clear();
 
-        AddDetailTitle("Custom RGB");
+        AddDetailTitle(LocalizationService.T("Detail.CustomRgb.Title"));
         DetailPanel.Children.Add(new TextBlock
         {
-            Text = "Fine-tune the RGB gain over DDC/CI (0x16 / 0x18 / 0x1A). Custom RGB is active while Color Temperature is set to Custom.",
+            Text = LocalizationService.T("Detail.CustomRgb.Text"),
             FontSize = 11,
             Foreground = TextMuted,
             Margin = new Thickness(0, 0, 0, 12),
@@ -843,7 +844,7 @@ public partial class MainWindow : Window
         var button = new Button
         {
             Style = (Style)FindResource("ActionButton"),
-            Content = active ? "Active input" : $"Switch to {item.Name}",
+            Content = active ? LocalizationService.T("Btn.ActiveInput") : string.Format(LocalizationService.T("Btn.SwitchTo"), item.Name),
             IsEnabled = !active && _ddc.IsConnected,
             HorizontalAlignment = HorizontalAlignment.Left,
         };
@@ -852,7 +853,7 @@ public partial class MainWindow : Window
 
         DetailPanel.Children.Add(new TextBlock
         {
-            Text = "Input switching uses DDC/CI VCP 0x60. The monitor may briefly lose signal.",
+            Text = LocalizationService.T("Msg.InputSwitchInfo"),
             FontSize = 10,
             Foreground = TextDim,
             TextWrapping = TextWrapping.Wrap,
@@ -874,16 +875,16 @@ public partial class MainWindow : Window
             {
                 _values[OsdCatalog.InputSourceCode] = input;
                 UpdateHeaderValues();
-                SetStatus($"Input switched to {item.Name}");
+                SetStatus(string.Format(LocalizationService.T("Status.InputSwitched"), item.Name));
             }
             else
             {
-                SetStatus($"{item.Name}: monitor rejected the input switch");
+                SetStatus(string.Format(LocalizationService.T("Status.InputRejected"), item.Name));
             }
         }
         catch (Exception exception)
         {
-            SetStatus($"{item.Name}: input switch failed — {exception.Message}");
+            SetStatus(string.Format(LocalizationService.T("Status.InputFailed"), item.Name, exception.Message));
         }
 
         RefreshCurrentPage();
@@ -912,7 +913,7 @@ public partial class MainWindow : Window
             Margin = new Thickness(0, 10, 0, 0),
             Child = new TextBlock
             {
-                Text = "✕  Not available over DDC/CI — shown for reference.",
+                Text = LocalizationService.T("Detail.Unsupported"),
                 FontSize = 10,
                 Foreground = TextDim,
                 TextWrapping = TextWrapping.Wrap,
@@ -932,7 +933,7 @@ public partial class MainWindow : Window
             Margin = new Thickness(0, 10, 0, 0),
             Child = new TextBlock
             {
-                Text = "○  Read-only over DDC/CI — the value is read from the monitor, but this monitor ignores writes.",
+                Text = LocalizationService.T("Detail.ReadOnly"),
                 FontSize = 10,
                 Foreground = TextDim,
                 TextWrapping = TextWrapping.Wrap,
@@ -964,7 +965,7 @@ public partial class MainWindow : Window
     {
         if (!_ddc.IsConnected)
         {
-            SetStatus("Not connected — change was not sent");
+            SetStatus(LocalizationService.T("Status.NotConnectedWrite"));
             return false;
         }
 
@@ -973,7 +974,7 @@ public partial class MainWindow : Window
             bool ok = await Task.Run(() => _ddc.TrySet(code, value));
             if (!ok)
             {
-                SetStatus($"{OsdCatalog.Describe(code)}: monitor rejected the value");
+                SetStatus(string.Format(LocalizationService.T("Status.ValueRejected"), OsdCatalog.Describe(code)));
                 return false;
             }
 
@@ -993,13 +994,13 @@ public partial class MainWindow : Window
             }
 
             UpdateHeaderValues();
-            SetStatus($"{OsdCatalog.Describe(code)}: {label}");
+            SetStatus(string.Format(LocalizationService.T("Status.ValueSet"), OsdCatalog.Describe(code), label));
             RefreshCurrentPage();
             return true;
         }
         catch (Exception exception)
         {
-            SetStatus($"{OsdCatalog.Describe(code)}: write failed — {exception.Message}");
+            SetStatus(string.Format(LocalizationService.T("Status.WriteFailed"), OsdCatalog.Describe(code), exception.Message));
             return false;
         }
     }
@@ -1014,7 +1015,7 @@ public partial class MainWindow : Window
     {
         if (!_ddc.IsConnected)
         {
-            SetStatus("Not connected — change was not sent");
+            SetStatus(LocalizationService.T("Status.NotConnectedWrite"));
             return;
         }
 
@@ -1027,7 +1028,7 @@ public partial class MainWindow : Window
             if (ok)
             {
                 _values[code] = value;
-                SetStatus($"{OsdCatalog.Describe(code)}: {value}");
+                SetStatus(string.Format(LocalizationService.T("Status.ValueSet"), OsdCatalog.Describe(code), value));
             }
             else
             {
@@ -1037,13 +1038,13 @@ public partial class MainWindow : Window
                     _values[code] = reading.Current;
                 }
 
-                SetStatus($"{OsdCatalog.Describe(code)}: monitor rejected the value");
+                SetStatus(string.Format(LocalizationService.T("Status.ValueRejected"), OsdCatalog.Describe(code)));
                 RefreshCurrentPage();
             }
         }
         catch (Exception exception)
         {
-            SetStatus($"{OsdCatalog.Describe(code)}: write failed — {exception.Message}");
+            SetStatus(string.Format(LocalizationService.T("Status.WriteFailed"), OsdCatalog.Describe(code), exception.Message));
         }
     }
 
@@ -1068,7 +1069,7 @@ public partial class MainWindow : Window
 
         ItemsPanel.Children.Add(new TextBlock
         {
-            Text = "Saved profiles",
+            Text = LocalizationService.T("Profiles.Title"),
             FontSize = 18,
             Foreground = TextMain,
             Margin = new Thickness(4, 2, 0, 4),
@@ -1076,7 +1077,7 @@ public partial class MainWindow : Window
 
         ItemsPanel.Children.Add(new TextBlock
         {
-            Text = "Snapshots of brightness, contrast, color temperature, RGB gain, language and FreeSync.",
+            Text = LocalizationService.T("Profiles.Description"),
             FontSize = 10,
             Foreground = TextDim,
             TextWrapping = TextWrapping.Wrap,
@@ -1086,7 +1087,7 @@ public partial class MainWindow : Window
         var save = new Button
         {
             Style = (Style)FindResource("ActionButton"),
-            Content = "Save current settings",
+            Content = LocalizationService.T("Profiles.Save"),
             HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(4, 0, 0, 14),
         };
@@ -1097,7 +1098,7 @@ public partial class MainWindow : Window
         {
             ItemsPanel.Children.Add(new TextBlock
             {
-                Text = "No profiles yet.",
+                Text = LocalizationService.T("Profiles.None"),
                 FontSize = 12,
                 Foreground = TextDim,
                 Margin = new Thickness(4, 6, 0, 0),
@@ -1111,7 +1112,7 @@ public partial class MainWindow : Window
 
         DetailPanel.Children.Add(new TextBlock
         {
-            Text = "Profiles",
+            Text = LocalizationService.T("Profiles.Title"),
             FontSize = 20,
             FontWeight = FontWeights.SemiBold,
             Foreground = TextMain,
@@ -1120,9 +1121,7 @@ public partial class MainWindow : Window
 
         DetailPanel.Children.Add(new TextBlock
         {
-            Text = "Profiles store every readable picture setting: Brightness, Contrast, Color Temperature, " +
-                   "RGB gain, Language and FreeSync. Input Source is excluded so applying a profile cannot " +
-                   "black out the screen. FreeSync is stored for reference but is never written back.",
+            Text = LocalizationService.T("Profiles.Info"),
             FontSize = 11,
             Foreground = TextMuted,
             TextWrapping = TextWrapping.Wrap,
@@ -1168,7 +1167,7 @@ public partial class MainWindow : Window
         var apply = new Button
         {
             Style = (Style)FindResource("ActionButton"),
-            Content = "Apply",
+            Content = LocalizationService.T("Profiles.Apply"),
             FontSize = 10,
             Padding = new Thickness(8, 4, 8, 4),
             IsEnabled = _ddc.IsConnected,
@@ -1179,7 +1178,7 @@ public partial class MainWindow : Window
         var delete = new Button
         {
             Style = (Style)FindResource("ActionButton"),
-            Content = "Delete",
+            Content = LocalizationService.T("Profiles.Delete"),
             FontSize = 10,
             Padding = new Thickness(8, 4, 8, 4),
         };
@@ -1221,7 +1220,7 @@ public partial class MainWindow : Window
 
         if (values.Count == 0)
         {
-            SetStatus("No readable picture settings — connect to the monitor first");
+            SetStatus(LocalizationService.T("Status.NoReadableSettings"));
             return;
         }
 
@@ -1245,7 +1244,7 @@ public partial class MainWindow : Window
 
         if (PersistProfiles())
         {
-            SetStatus($"Profile \"{dialog.Value}\" saved");
+            SetStatus(string.Format(LocalizationService.T("Status.ProfileSaved"), dialog.Value));
         }
 
         BuildProfilesPage();
@@ -1255,7 +1254,7 @@ public partial class MainWindow : Window
     {
         if (!_ddc.IsConnected)
         {
-            SetStatus("Not connected — profile was not applied");
+            SetStatus(LocalizationService.T("Status.ProfileNotApplied"));
             return;
         }
 
@@ -1300,18 +1299,18 @@ public partial class MainWindow : Window
 
                 if (!ok)
                 {
-                    failures.Add(OsdCatalog.Describe(code));
+                    failures.Add(LocalizationService.T("Osd." + OsdCatalog.Describe(code)));
                 }
             }
 
             UpdateHeaderValues();
             SetStatus(failures.Count == 0
-                ? $"Profile \"{profile.Name}\" applied"
-                : $"Profile \"{profile.Name}\" applied; rejected: {string.Join(", ", failures)}");
+                ? string.Format(LocalizationService.T("Status.ProfileApplied"), profile.Name)
+                : string.Format(LocalizationService.T("Status.ProfileAppliedWithRejections"), profile.Name, string.Join(", ", failures)));
         }
         catch (Exception exception)
         {
-            SetStatus($"Profile \"{profile.Name}\" failed: {exception.Message}");
+            SetStatus(string.Format(LocalizationService.T("Status.ProfileFailed"), profile.Name, exception.Message));
         }
         finally
         {
@@ -1346,7 +1345,7 @@ public partial class MainWindow : Window
             return true;
         }
 
-        SetStatus(error ?? "Could not save profiles");
+        SetStatus(error ?? LocalizationService.T("Status.CouldNotSave"));
         return false;
     }
 
