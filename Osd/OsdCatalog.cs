@@ -95,7 +95,7 @@ public static class OsdCatalog
             Icon = "◉",
             Items = new[]
             {
-                PresetChoices("Game Mode", "User",
+                PresetChoices("Game Mode",
                     ("User", 70, 70), ("FPS", 90, 70), ("Racing", 85, 80), ("RTS", 80, 80), ("RPG", 80, 60)),
                 Choices("Night Vision", "OFF", "OFF", "Normal", "Strong", "Strongest", "A.I."),
                 Toggle("AI Vision", "OFF",
@@ -123,8 +123,8 @@ public static class OsdCatalog
             Icon = "★",
             Items = new[]
             {
-                PresetChoices("Pro Mode", "User",
-                    ("User", 70, 70), ("Anti-Blue", 60, 60), ("Movie", 70, 70), ("Office", 50, 70), ("sRGB", 70, 70), ("Eco", 50, 70)),
+                PresetChoices("Pro Mode",
+                    ("User", 70, 70), ("Anti-Blue", 60, 60), ("Movie", 70, 70), ("Office", 55, 100), ("sRGB", 70, 70), ("Eco", 70, 70)),
                 Toggle("Low Blue Light", "OFF"),
                 Toggle("HDCR", "OFF"),
                 Toggle("MPRT", "OFF",
@@ -212,15 +212,18 @@ public static class OsdCatalog
         Kind = OsdItemKind.Info,
     };
 
-    /// <summary>Builds a choice row whose options map to brightness/contrast presets.</summary>
-    private static OsdItem PresetChoices(string name, string checkedLabel, params (string Label, int Brightness, int Contrast)[] presets) => new()
+    /// <summary>
+    /// Builds a choice row whose options write the Brightness/Contrast pair measured for each
+    /// OSD preset. DDC/CI cannot switch the monitor's preset itself (0xDC never moves), so no
+    /// option is pre-checked: the active preset is unknown until the app applies one.
+    /// </summary>
+    private static OsdItem PresetChoices(string name, params (string Label, int Brightness, int Contrast)[] presets) => new()
     {
         Name = name,
         Kind = OsdItemKind.Choices,
         Options = presets.Select(preset => new OsdOption
         {
             Label = preset.Label,
-            IsChecked = preset.Label == checkedLabel,
             PresetBrightness = preset.Brightness,
             PresetContrast = preset.Contrast,
         }).ToArray(),

@@ -127,10 +127,6 @@ public partial class MainWindow : Window
                 }
             }
 
-            // Detekuje koji preset je trenutno aktivan na monitoru po Brightness/Contrast,
-            // tako da zaglavlje pri startu pokazuje stvarno stanje, a ne "Office".
-            DetectActivePreset();
-
             // Initialize UI language from the monitor's OSD language (VCP 0xCC).
             if (_values.TryGetValue(0xCC, out int langCode))
             {
@@ -171,7 +167,6 @@ public partial class MainWindow : Window
             ? $"{refresh.RefreshHz} Hz"
             : "—";
 
-        ProModeText.Text = "Office";
         HdrText.Text = "OFF";
         FreeSyncText.Text = "OFF";
         UpdateHeaderValues();
@@ -183,21 +178,17 @@ public partial class MainWindow : Window
             ? InputName(input)
             : "—";
 
-        // Prikazuje aktivan preset (Gaming / Professional) ako je neki odabran.
-        if (_presetSelections.TryGetValue("Game Mode", out string? gameLabel) && !string.IsNullOrEmpty(gameLabel))
+        // The monitor's real preset is not readable over DDC/CI, so the header only names a
+        // preset the app applied, and only while Brightness/Contrast still match it.
+        if (ActivePreset("Game Mode") is { } gameLabel)
         {
             HeaderProMode.Text = LocalizationService.T("Header.GameMode");
             ProModeText.Text = gameLabel;
         }
-        else if (_presetSelections.TryGetValue("Pro Mode", out string? proLabel) && !string.IsNullOrEmpty(proLabel))
-        {
-            HeaderProMode.Text = LocalizationService.T("Header.ProMode");
-            ProModeText.Text = proLabel;
-        }
         else
         {
             HeaderProMode.Text = LocalizationService.T("Header.ProMode");
-            ProModeText.Text = "Office";
+            ProModeText.Text = ActivePreset("Pro Mode") ?? "—";
         }
 
         // Footer: Brightness, Contrast, Color Temperature.
@@ -219,58 +210,25 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Detekuje koji preset (Game Mode / Pro Mode) je trenutno aktivan na monitoru
-    /// po Brightness (0x10) i Contrast (0x12) vrednostima, i upisuje ga u
-    /// _presetSelections tako da zaglavlje pri startu pokazuje stvarno stanje.
+    /// The preset the app last applied for <paramref name="itemName"/>, as long as the live
+    /// Brightness/Contrast still equal its pair. Several presets share a pair (70/70), so the
+    /// active preset cannot be inferred from the monitor; a later slider change or an OSD
+    /// change clears it.
     /// </summary>
-    private void DetectActivePreset()
+    private string? ActivePreset(string itemName)
     {
-        if (!_values.TryGetValue(0x10, out int brightness) || !_values.TryGetValue(0x12, out int contrast))
-        {
-            return;
-        }
+        if (!_presetSelections.TryGetValue(itemName, out string? label)) return null;
 
-        // Game Mode presets: brightness -> contrast
-        var gamePresets = new Dictionary<string, (int brightness, int contrast)>
-        {
-            { "User", (70, 70) },
-            { "FPS", (90, 70) },
-            { "Racing", (85, 80) },
-            { "RTS", (80, 80) },
-            { "RPG", (80, 60) },
-        };
+        OsdOption? option = OsdCatalog.Pages
+            .SelectMany(page => page.Items)
+            .FirstOrDefault(item => item.Name == itemName)?
+            .Options?.FirstOrDefault(candidate => candidate.Label == label);
 
-        // Pro Mode presets: brightness -> contrast
-        var proPresets = new Dictionary<string, (int brightness, int contrast)>
-        {
-            { "Office", (50, 70) },
-            { "Anti-Blue", (60, 60) },
-            { "Movie", (70, 70) },
-            { "sRGB", (70, 70) },
-            { "Eco", (50, 70) },
-            { "User", (70, 70) },
-        };
-
-        // Game Mode ima prioritet jer "User" (70,70) postoji i u Pro Modeu.
-        foreach ((string label, (int b, int c)) in gamePresets)
-        {
-            if (brightness == b && contrast == c)
-            {
-                _presetSelections["Game Mode"] = label;
-                _presetSelections.Remove("Pro Mode");
-                return;
-            }
-        }
-
-        foreach ((string label, (int b, int c)) in proPresets)
-        {
-            if (brightness == b && contrast == c)
-            {
-                _presetSelections["Pro Mode"] = label;
-                _presetSelections.Remove("Game Mode");
-                return;
-            }
-        }
+        return option is { PresetBrightness: int brightness, PresetContrast: int contrast }
+            && _values.TryGetValue(0x10, out int liveBrightness) && liveBrightness == brightness
+            && _values.TryGetValue(0x12, out int liveContrast) && liveContrast == contrast
+            ? label
+            : null;
     }
 
     private string GetColorTempLabel()
@@ -374,11 +332,11 @@ public partial class MainWindow : Window
             string titleText = LocalizationService.T("Page." + page.Title);
             if (active)
             {
-                if (page.Title == "Gaming" && _presetSelections.TryGetValue("Game Mode", out string? gamePreset) && !string.IsNullOrEmpty(gamePreset))
+                if (page.Title == "Gaming" && ActivePreset("Game Mode") is { } gamePreset)
                 {
                     titleText += $" • {gamePreset}";
                 }
-                else if (page.Title == "Professional" && _presetSelections.TryGetValue("Pro Mode", out string? proPreset) && !string.IsNullOrEmpty(proPreset))
+                else if (page.Title == "Professional" && ActivePreset("Pro Mode") is { } proPreset)
                 {
                     titleText += $" • {proPreset}";
                 }
@@ -541,10 +499,7 @@ public partial class MainWindow : Window
         && item.Options.Any(option => option.PresetBrightness is not null && option.PresetContrast is not null);
 
     private bool IsPresetSelected(OsdItem item) =>
-        HasPresetOptions(item)
-        && item.Options is { Count: > 0 }
-        && _presetSelections.TryGetValue(item.Name, out string? selected)
-        && item.Options.Any(option => option.Label == selected);
+        HasPresetOptions(item) && ActivePreset(item.Name) is not null;
 
     /// <summary>
     /// Keeps the row marker honest: ● writable over DDC/CI, ○ readable but read-only,
@@ -596,9 +551,7 @@ public partial class MainWindow : Window
                 ? current.ToString(CultureInfo.InvariantCulture)
                 : "—",
         OsdItemKind.Choices when HasPresetOptions(item) && item.Options is { Count: > 0 }
-            => _presetSelections.TryGetValue(item.Name, out string? presetLabel) && presetLabel is not null
-                ? presetLabel
-                : item.Options.FirstOrDefault(option => option.IsChecked)?.Label ?? string.Empty,
+            => ActivePreset(item.Name) ?? "—",
         OsdItemKind.Choices when item.VcpCode is byte code && item.Options is { Count: > 0 }
             => _values.TryGetValue(code, out int current)
                 ? item.Options.FirstOrDefault(option => option.ReadValue == current)?.Label
@@ -748,9 +701,7 @@ public partial class MainWindow : Window
             bool writable = (code is not null && option.Value is not null) || hasPreset;
             bool enabled = writable || customRgb;
             bool selected = hasPreset
-                ? option.PresetBrightness is not null
-                    && _presetSelections.TryGetValue(item.Name, out string? presetLabel)
-                    && presetLabel == option.Label
+                ? ActivePreset(item.Name) == option.Label
                 : live is int value && option.ReadValue is int readValue
                     ? readValue == value
                     : option.IsChecked;
@@ -844,8 +795,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        // OSD presets (Game Mode, Pro Mode) drive brightness/contrast internally; the
-        // reachable DDC/CI surface for them is therefore the mapped brightness/contrast pair.
+        // DDC/CI cannot switch the monitor's preset: 0xDC, 0x14 and the RGB gains stay unchanged
+        // across every OSD preset. Only the measured Brightness/Contrast pair is reachable, so this
+        // writes that pair; preset-internal effects (Low Blue Light, HDCR) are not applied.
         await WriteAsync(0x10, brightness);
         await WriteAsync(0x12, contrast);
 

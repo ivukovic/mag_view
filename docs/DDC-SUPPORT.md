@@ -46,24 +46,32 @@ seconds later is still `0`, and the monitor OSD stays OFF. The firmware therefor
 write and ignores it. The app shows FreeSync with a live value and the `○` marker instead of
 offering a toggle.
 
-Game Mode, Pro Mode and Night Vision were also changed through the OSD while every readable
-code in `0x00`–`0xFF` was polled. None of the control codes moved. Only `0x10` (Brightness) and
-`0x12` (Contrast) changed, because the presets drive them internally:
+Game Mode and Pro Mode were changed preset by preset through the OSD while every readable code in
+`0x00`–`0xFF` was snapshotted (re-measured 2026-12-09, firmware FW.013). Only `0x10` (Brightness)
+and `0x12` (Contrast) moved. Color Temperature `0x14` stayed `5` (Normal), the RGB gains
+`0x16`/`0x18`/`0x1A` stayed `50`, and Display Application `0xDC` stayed `2` for every preset:
 
-| Preset | Brightness | Contrast |
-|---|---|---|
-| Pro Mode: User / Movie / sRGB | 70 | 70 |
-| Pro Mode: Anti-Blue | 60 | 60 |
-| Pro Mode: Office / Eco | 50 | 70 |
-| Game Mode: User | 70 | 70 |
-| Game Mode: FPS | 90 | 70 |
-| Game Mode: Racing | 85 | 80 |
-| Game Mode: RTS | 80 | 80 |
-| Game Mode: RPG | 80 | 60 |
+| Preset | Brightness | Contrast | Not visible over DDC/CI |
+|---|---|---|---|
+| Game Mode: User | 70 | 70 | |
+| Game Mode: FPS | 90 | 70 | |
+| Game Mode: Racing | 85 | 80 | |
+| Game Mode: RTS | 80 | 80 | |
+| Game Mode: RPG | 80 | 60 | |
+| Pro Mode: User | 70 | 70 | |
+| Pro Mode: Anti-Blue | 60 | 60 | turns on Low Blue Light |
+| Pro Mode: Movie | 70 | 70 | turns on HDCR |
+| Pro Mode: Office | 55 | 100 | |
+| Pro Mode: sRGB | 70 | 70 | |
+| Pro Mode: Eco | 70 | 70 | |
 
-Those presets are therefore selectable in the app: Game Mode and Pro Mode map onto Brightness and
-Contrast, and choosing a preset writes the measured pair over DDC/CI. Night Vision, AI Vision and
-the remaining OSD-only entries have no reachable control and stay display-only.
+The monitor's preset itself therefore cannot be read or switched over DDC/CI. In the app, choosing
+a preset writes its measured Brightness/Contrast pair and nothing else; the OSD keeps its current
+preset, and preset-internal effects such as Low Blue Light and HDCR are not applied. Because
+several presets share 70/70, the app does not guess the active preset at startup. It shows a
+preset only after applying it, and only while Brightness and Contrast still match that pair.
+Night Vision, AI Vision and the remaining OSD-only entries have no reachable control and stay
+display-only.
 
 ## Advertised capabilities
 

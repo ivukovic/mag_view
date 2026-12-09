@@ -34,9 +34,10 @@ project keeps the familiar layout on the desktop and adds what the built-in menu
 
 - **OSD-style interface** — the same pages, rows, values and joystick legend as the monitor:
   Gaming, Professional, Image and Settings.
-- **Header preset readout** — the header shows which preset is active (`Gaming • FPS`,
-  `Professional • User`, etc.). Presets are exclusive: selecting a Gaming preset clears
-  Professional and vice versa. The preset is detected from the monitor at startup.
+- **Game Mode / Pro Mode presets** — choosing a preset writes the Brightness/Contrast pair
+  measured for it on the monitor. DDC/CI cannot switch the monitor's own preset, so Color
+  Temperature, Low Blue Light and HDCR are not changed. The header names a preset only after the
+  app applied it, and only while Brightness and Contrast still match; otherwise it shows `—`.
 - **Native Windows shell** — standard title bar and caption buttons, Windows controls, and a
   palette that follows the current Windows light/dark theme and accent colour.
 - **Honest capability model** — only controls with a verified VCP mapping become interactive.
@@ -83,7 +84,7 @@ Measured on a MAG 321CQF E18 (FW.013) over HDMI 2:
 | Color Temperature | `0x14` | ✅ 4–7 | ✅ | Cool / Normal / Warm / Custom — writes use 8 / 5 / 4 / 11 |
 | Language | `0xCC` | ✅ 2 / 4 | ✅ | English = 2, German = 4; the eight supported languages are in the catalog |
 | FreeSync | `0xE6` | ✅ 0 / 1 | ❌ ignored | value is read live, but the firmware accepts the write and does not change it |
-| Game Mode / Pro Mode preset | — | ✅ mapped | ✅ | OSD preset → mapped Brightness + Contrast; the app writes the mapped pair |
+| Game Mode / Pro Mode preset | — | ✅ mapped | ✅ | The preset itself is not readable or switchable; the app writes the measured Brightness + Contrast pair only |
 
 > Values in the table are examples from the test unit — presets change Brightness and Contrast.
 > VCP availability depends on firmware, GPU driver, cable and the active display mode. Some
@@ -162,7 +163,7 @@ The `.pdb` file is for debugging and does not need to be distributed.
 
 ## Usage
 
-1. Start the app. The header shows the active preset, the footer shows connection state and live
+1. Start the app. The header shows the preset last applied from the app (`—` until then), the footer shows connection state and live
    Brightness / Contrast / Color Temperature.
 2. Pick a page in the left navigation.
 3. Select a row. Interactive rows open a slider or an option list in the right-hand panel.
