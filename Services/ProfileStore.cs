@@ -21,9 +21,43 @@ public sealed class ProfileStore
     {
     }
 
-    public ProfileStore(string filePath) => FilePath = filePath;
+    public ProfileStore(string filePath)
+    {
+        FilePath = filePath;
+        PresetFilePath = Path.Combine(Path.GetDirectoryName(filePath) ?? string.Empty, "last-preset.json");
+    }
 
     public string FilePath { get; }
+
+    /// <summary>Remembers the preset last applied from the app across restarts.</summary>
+    public string PresetFilePath { get; }
+
+    public PresetSelection? LoadLastPreset()
+    {
+        try
+        {
+            return File.Exists(PresetFilePath)
+                ? JsonSerializer.Deserialize<PresetSelection>(File.ReadAllText(PresetFilePath), JsonOptions)
+                : null;
+        }
+        catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Best effort: losing the remembered preset only hides the header label.</summary>
+    public void SaveLastPreset(PresetSelection preset)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(PresetFilePath) ?? string.Empty);
+            File.WriteAllText(PresetFilePath, JsonSerializer.Serialize(preset, JsonOptions));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
 
     public ProfileLoadResult Load()
     {

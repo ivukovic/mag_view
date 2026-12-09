@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.1
+
+### Added
+- The app remembers the preset last applied from it, so the header still names it after a
+  restart (for example Movie at 70/70) while Brightness and Contrast match.
+- Saved profiles store the active preset and name it in the header when applied.
+
 ## 1.2.0
 
 ### Added

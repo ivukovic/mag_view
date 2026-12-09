@@ -37,7 +37,8 @@ project keeps the familiar layout on the desktop and adds what the built-in menu
 - **Game Mode / Pro Mode presets** — choosing a preset writes the Brightness/Contrast pair
   measured for it on the monitor. DDC/CI cannot switch the monitor's own preset, so Color
   Temperature, Low Blue Light and HDCR are not changed. The header names the preset the app
-  applied while Brightness and Contrast still match. Otherwise it guesses from a unique pair, for
+  applied while Brightness and Contrast still match, also after a restart. Saved profiles remember
+  the preset and name it again when applied. Otherwise it guesses from a unique pair, for
   example `FPS?`. Presets that share 70/70 (User, Movie, sRGB, Eco) show `—`.
 - **Native Windows shell** — standard title bar and caption buttons, Windows controls, and a
   palette that follows the current Windows light/dark theme and accent colour.

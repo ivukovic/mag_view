@@ -46,7 +46,8 @@ public partial class MainWindow : Window
     private bool _suppressSliderEvents;
     private bool _exitRequested;
     private bool _allowClose;
-    private readonly Dictionary<string, string> _presetSelections = new();
+    // Only one preset can be active: applying a Gaming preset clears Professional and vice versa.
+    private PresetSelection? _presetSelection;
 
     public MainWindow()
     {
@@ -66,6 +67,9 @@ public partial class MainWindow : Window
                 _allowClose = true;
             };
         }
+
+        // Shown again after a restart while Brightness/Contrast still match it.
+        _presetSelection = _profileStore.LoadLastPreset();
 
         // Resolution, refresh rate and HDR change when Windows display settings change.
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(UpdateDisplayHeader);
@@ -190,8 +194,7 @@ public partial class MainWindow : Window
         // The monitor's real preset is not readable over DDC/CI. A preset the app applied is
         // shown as is; otherwise a preset whose Brightness/Contrast pair is unique is shown
         // as a guess with "?". Shared pairs (70/70) stay unknown.
-        (string mode, string preset) = ActivePreset("Game Mode") is { } game ? ("Game Mode", game)
-            : ActivePreset("Pro Mode") is { } pro ? ("Pro Mode", pro)
+        (string mode, string preset) = CurrentPreset() is { } current ? (current.ItemName, current.Label)
             : GuessPreset() is { } guess ? (guess.ItemName, $"{guess.Label}?")
             : ("Pro Mode", "—");
 
@@ -239,7 +242,8 @@ public partial class MainWindow : Window
 
     private string? ActivePreset(string itemName)
     {
-        if (!_presetSelections.TryGetValue(itemName, out string? label)) return null;
+        if (_presetSelection is not { } selection || selection.ItemName != itemName) return null;
+        string label = selection.Label;
 
         OsdOption? option = OsdCatalog.Pages
             .SelectMany(page => page.Items)
@@ -825,14 +829,20 @@ public partial class MainWindow : Window
         await WriteAsync(0x10, brightness);
         await WriteAsync(0x12, contrast);
 
-        _presetSelections[itemName] = label;
-
-        // Only one preset can be active: applying a Gaming preset clears Professional and vice versa.
-        var other = itemName == "Game Mode" ? "Pro Mode" : "Game Mode";
-        _presetSelections.Remove(other);
-
+        RememberPreset(new PresetSelection(itemName, label));
         RefreshCurrentPage();
     }
+
+    private void RememberPreset(PresetSelection preset)
+    {
+        _presetSelection = preset;
+        _profileStore.SaveLastPreset(preset);
+    }
+
+    private PresetSelection? CurrentPreset() =>
+        ActivePreset("Game Mode") is { } game ? new PresetSelection("Game Mode", game)
+        : ActivePreset("Pro Mode") is { } pro ? new PresetSelection("Pro Mode", pro)
+        : null;
 
     private void ShowCustomRgbDetail()
     {
@@ -1344,6 +1354,7 @@ public partial class MainWindow : Window
         {
             existing.Values = values;
             existing.SavedAt = DateTime.Now;
+            existing.Preset = CurrentPreset();
         }
         else
         {
@@ -1352,6 +1363,7 @@ public partial class MainWindow : Window
                 Name = dialog.Value,
                 Values = values,
                 SavedAt = DateTime.Now,
+                Preset = CurrentPreset(),
             });
         }
 
@@ -1414,6 +1426,12 @@ public partial class MainWindow : Window
                 {
                     failures.Add(OsdCatalog.Describe(code));
                 }
+            }
+
+            // The profile wrote the preset's Brightness/Contrast, so name that preset again.
+            if (profile.Preset is { } preset)
+            {
+                RememberPreset(preset);
             }
 
             UpdateHeaderValues();
