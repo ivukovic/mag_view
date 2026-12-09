@@ -81,9 +81,10 @@ does not list (read back as `10` and `1`), so the app never writes them.
 
 As the preset table shows, the monitor's preset itself cannot be read or switched over DDC/CI. In the app, choosing
 a preset writes its measured Brightness/Contrast pair and nothing else; the OSD keeps its current
-preset, and preset-internal effects such as Low Blue Light and HDCR are not applied. Because
-several presets share 70/70, the app does not guess the active preset at startup. It shows a
-preset only after applying it, and only while Brightness and Contrast still match that pair.
+preset, and preset-internal effects such as Low Blue Light and HDCR are not applied. The
+header shows a preset the app applied while Brightness and Contrast still match that pair.
+Otherwise it shows a guess with `?` when exactly one preset has the live pair. Several presets
+share 70/70, so that pair stays `—`.
 Night Vision, AI Vision and the remaining OSD-only entries have no reachable control and stay
 display-only.
 

@@ -64,6 +64,55 @@ internal static class NativeMethods
     [DllImport("gdi32.dll")]
     internal static extern int GetDeviceCaps(IntPtr deviceContext, int index);
 
+    // ---- Display configuration (HDR / advanced color state)
+
+    internal const uint QdcOnlyActivePaths = 0x2;
+    internal const uint ModeInfoTypeSource = 1;
+    internal const int DeviceInfoGetAdvancedColorInfo = 9;
+
+    /// <summary>DISPLAYCONFIG_PATH_INFO; only the fields this app reads are named.</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 72)]
+    internal struct DisplayConfigPathInfo
+    {
+        [FieldOffset(12)] internal uint SourceModeInfoIdx;
+        [FieldOffset(20)] internal uint TargetAdapterIdLow;
+        [FieldOffset(24)] internal int TargetAdapterIdHigh;
+        [FieldOffset(28)] internal uint TargetId;
+    }
+
+    /// <summary>DISPLAYCONFIG_MODE_INFO; the source-mode fields of the union are named.</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 64)]
+    internal struct DisplayConfigModeInfo
+    {
+        [FieldOffset(0)] internal uint InfoType;
+        [FieldOffset(28)] internal int SourcePositionX;
+        [FieldOffset(32)] internal int SourcePositionY;
+    }
+
+    /// <summary>DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct DisplayConfigAdvancedColorInfo
+    {
+        internal int Type;
+        internal uint Size;
+        internal uint AdapterIdLow;
+        internal int AdapterIdHigh;
+        internal uint Id;
+        internal uint Value;
+        internal int ColorEncoding;
+        internal int BitsPerColorChannel;
+    }
+
+    [DllImport("user32.dll")]
+    internal static extern int GetDisplayConfigBufferSizes(uint flags, out uint pathCount, out uint modeCount);
+
+    [DllImport("user32.dll")]
+    internal static extern int QueryDisplayConfig(uint flags, ref uint pathCount, [Out] DisplayConfigPathInfo[] paths,
+        ref uint modeCount, [Out] DisplayConfigModeInfo[] modes, IntPtr currentTopologyId);
+
+    [DllImport("user32.dll")]
+    internal static extern int DisplayConfigGetDeviceInfo(ref DisplayConfigAdvancedColorInfo request);
+
     internal const int DwmwaUseImmersiveDarkModeBefore20H1 = 19;
     internal const int DwmwaUseImmersiveDarkMode = 20;
     internal const int DwmwaCaptionColor = 35;

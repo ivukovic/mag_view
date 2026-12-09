@@ -36,8 +36,9 @@ project keeps the familiar layout on the desktop and adds what the built-in menu
   Gaming, Professional, Image and Settings.
 - **Game Mode / Pro Mode presets** — choosing a preset writes the Brightness/Contrast pair
   measured for it on the monitor. DDC/CI cannot switch the monitor's own preset, so Color
-  Temperature, Low Blue Light and HDCR are not changed. The header names a preset only after the
-  app applied it, and only while Brightness and Contrast still match; otherwise it shows `—`.
+  Temperature, Low Blue Light and HDCR are not changed. The header names the preset the app
+  applied while Brightness and Contrast still match. Otherwise it guesses from a unique pair, for
+  example `FPS?`. Presets that share 70/70 (User, Movie, sRGB, Eco) show `—`.
 - **Native Windows shell** — standard title bar and caption buttons, Windows controls, and a
   palette that follows the current Windows light/dark theme and accent colour.
 - **Honest capability model** — only controls with a verified VCP mapping become interactive.

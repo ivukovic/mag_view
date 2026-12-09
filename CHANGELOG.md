@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0
+
+### Added
+- The header shows HDR ON/OFF from the Windows advanced color state of the primary display.
+  Resolution, refresh rate and HDR refresh when Windows display settings change.
+- When no preset was applied from the app, the header guesses the active preset from a unique
+  Brightness/Contrast pair and marks it with `?` (for example `FPS?`). 70/70 stays `—`.
+
 ## 1.1.0
 
 ### Fixed

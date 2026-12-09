@@ -67,6 +67,9 @@ public partial class MainWindow : Window
             };
         }
 
+        // Resolution, refresh rate and HDR change when Windows display settings change.
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(UpdateDisplayHeader);
+
         Loaded += async (_, _) =>
         {
             UpdateDisplayHeader();
@@ -167,6 +170,14 @@ public partial class MainWindow : Window
             ? $"{refresh.RefreshHz} Hz"
             : "—";
 
+        // HDR is not exposed over DDC/CI; Windows knows whether it sends an HDR signal.
+        HdrText.Text = DisplayInfo.TryGetPrimaryHdr() switch
+        {
+            true => "ON",
+            false => "OFF",
+            null => "—",
+        };
+
         UpdateHeaderValues();
     }
 
@@ -176,18 +187,16 @@ public partial class MainWindow : Window
             ? InputName(input)
             : "—";
 
-        // The monitor's real preset is not readable over DDC/CI, so the header only names a
-        // preset the app applied, and only while Brightness/Contrast still match it.
-        if (ActivePreset("Game Mode") is { } gameLabel)
-        {
-            HeaderProMode.Text = LocalizationService.T("Header.GameMode");
-            ProModeText.Text = gameLabel;
-        }
-        else
-        {
-            HeaderProMode.Text = LocalizationService.T("Header.ProMode");
-            ProModeText.Text = ActivePreset("Pro Mode") ?? "—";
-        }
+        // The monitor's real preset is not readable over DDC/CI. A preset the app applied is
+        // shown as is; otherwise a preset whose Brightness/Contrast pair is unique is shown
+        // as a guess with "?". Shared pairs (70/70) stay unknown.
+        (string mode, string preset) = ActivePreset("Game Mode") is { } game ? ("Game Mode", game)
+            : ActivePreset("Pro Mode") is { } pro ? ("Pro Mode", pro)
+            : GuessPreset() is { } guess ? (guess.ItemName, $"{guess.Label}?")
+            : ("Pro Mode", "—");
+
+        HeaderProMode.Text = LocalizationService.T(mode == "Game Mode" ? "Header.GameMode" : "Header.ProMode");
+        ProModeText.Text = preset;
 
         // Footer: Brightness, Contrast, Color Temperature.
         BrightnessText.Text = _values.TryGetValue(0x10, out int brightness) ? brightness.ToString() : "—";
@@ -198,9 +207,6 @@ public partial class MainWindow : Window
         FreeSyncText.Text = _values.TryGetValue(0xE6, out int freeSync)
             ? (freeSync != 0 ? "ON" : "OFF")
             : "—";
-
-        // HDR state is not exposed over DDC/CI, so it is left unknown instead of claiming OFF.
-        HdrText.Text = "—";
     }
 
     /// <summary>
@@ -209,6 +215,28 @@ public partial class MainWindow : Window
     /// active preset cannot be inferred from the monitor; a later slider change or an OSD
     /// change clears it.
     /// </summary>
+    /// <summary>
+    /// The only preset whose measured Brightness/Contrast pair equals the live values, or null
+    /// when none or several match. A guess: a manual pair can coincide with a preset.
+    /// </summary>
+    private (string ItemName, string Label)? GuessPreset()
+    {
+        if (!_values.TryGetValue(0x10, out int brightness) || !_values.TryGetValue(0x12, out int contrast))
+        {
+            return null;
+        }
+
+        var matches = OsdCatalog.Pages
+            .SelectMany(page => page.Items)
+            .Where(HasPresetOptions)
+            .SelectMany(item => item.Options!
+                .Where(option => option.PresetBrightness == brightness && option.PresetContrast == contrast)
+                .Select(option => (item.Name, option.Label)))
+            .ToList();
+
+        return matches.Count == 1 ? matches[0] : null;
+    }
+
     private string? ActivePreset(string itemName)
     {
         if (!_presetSelections.TryGetValue(itemName, out string? label)) return null;
