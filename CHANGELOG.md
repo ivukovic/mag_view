@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 ### Fixed
 - Game Mode / Pro Mode presets use values re-measured on the monitor. Office is 55/100, not
