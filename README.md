@@ -60,13 +60,15 @@ project keeps the familiar layout on the desktop and adds what the built-in menu
 The bottom right of the window shows live values that update whenever a setting changes:
 
 ```
-Brightness: 70   Contrast: 70   Color Temp: Normal   FW.013
+Brightness: 70   Contrast: 70   Color Temperature: Normal
 ```
 
 - **Brightness** — VCP `0x10`, read and written live from the monitor.
 - **Contrast** — VCP `0x12`, read and written live from the monitor.
-- **Color Temp** — VCP `0x14`, shown as Cool / Normal / Warm / Custom RGB.
-- **FW.013** — firmware version for reference.
+- **Color Temperature** — VCP `0x14`, shown as Cool / Normal / Warm / Custom RGB.
+
+The labels follow the app language. The firmware version is not shown: the monitor reports
+`0` for VCP `0xC9` (firmware level), so it cannot be read over DDC/CI.
 
 ## Verified DDC/CI support
 
@@ -161,6 +163,14 @@ The executable is written to `publish\single\MSI MAG Control.exe`. It includes t
 runtime and application dependencies, so users do not need to install .NET separately.
 The `.pdb` file is for debugging and does not need to be distributed.
 
+To release, push a version tag. The `release` workflow builds the same single-file executable and
+publishes it as a GitHub release, and the download link above then serves the new version:
+
+```powershell
+git tag v1.1.0
+git push origin v1.1.0
+```
+
 ## Usage
 
 1. Start the app. The header shows the preset last applied from the app (`—` until then), the footer shows connection state and live
@@ -210,18 +220,13 @@ with earlier builds. Rejected controls are listed in the status bar after an app
 
 | Issue | Detail |
 |-------|--------|
-| **Sharpness (VCP `0x87`)** | The MAG 321CQF E18 does not reply to `0x87`. The row stays visible but is marked `✕` (display-only) and cannot be changed. The app now checks that a value was actually read before allowing any write, so no false "live" control is shown. |
+| **Sharpness (VCP `0x87`)** | The MAG 321CQF E18 does not reply to `0x87` and ignores writes to it, and changing Sharpness in the OSD moves no readable VCP code. The row stays visible but is marked `✕` (display-only) and cannot be changed. The app now checks that a value was actually read before allowing any write, so no false "live" control is shown. |
 | **FreeSync (VCP `0xE6`)** | Readable live, but the monitor firmware ignores writes. Marked `○` read-only. |
 | **Saturation / Hue** | Not exposed by the monitor (`0x8A`, `0x90` no reply). |
 | **Input Source** | Read for the header only. Switching is not exposed as a full OSD page in this build. |
 | **DDC/CI transport** | Requires a direct DisplayPort or HDMI path. Adapters, KVMs and some docks drop DDC/CI. |
 | **Platform** | Windows 10 / 11 x64 only. .NET 10 SDK required to build. |
 | **Single instance** | Only one window can run at a time; a second start focuses the existing window. |
-
-## What was changed (latest)
-
-- **Sharpness fix**: `IsDdcWritable` now requires that a VCP value was actually read from the monitor (`_values.ContainsKey(code)`) before a control is treated as writable. Sharpness (`0x87`) no longer shows as `●` writable when the monitor does not reply; it is correctly shown as `✕` display-only.
-- **Publish**: self-contained `win-x64` publish produces `publish\win-x64\MSI MAG Control.exe` which runs without a separate .NET runtime.
 
 ## Project layout
 
@@ -233,7 +238,7 @@ Services/         DDC/CI access, profile persistence, display information and Wi
 App.xaml          Theme resources and native-looking button, slider and text-box styles
 MainWindow.xaml   OSD shell: header, navigation, content, joystick legend, footer
 docs/             Capability matrix and screenshots
-CHANGELOG.md      List of user-requested fixes and build history
+CHANGELOG.md      Release notes
 ```
 
 See [`docs/DDC-SUPPORT.md`](docs/DDC-SUPPORT.md) for the capability matrix and the reasoning

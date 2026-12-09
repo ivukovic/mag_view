@@ -1,39 +1,28 @@
-# MSI MAG Control — Izvršene promjene
+# Changelog
 
-## Lokalizacija (jezik)
-- **Popravljen bug:** jezik se nije refreshao nakon promjene (npr. "Language" je ostao na engleskom).
-  - `RefreshCurrentPage()` sada ažurira `NameLabel` za svaki red (`LocalizationService.T("Osd." + item.Name)`).
-  - `BuildDetail()` koristi lokalizovani naslov: `LocalizationService.T("Osd." + item.Name)`.
-  - `AddSliderBlock()` koristi lokalizovan naziv stavke.
-- Dodan ključ `"Header.GameMode"` u sve jezike (en, zh, fr, de, it, es, ru, pt).
-- Dodani fehlujući `"Page."` ključevi za kineski (`zh`) jezik, tako da glavni meni (Gaming / Professional / Image / Settings / Profiles) sada prikazuje kineski prevod.
+## Unreleased
 
-## Zaglavlje (header)
-- `UpdateHeaderValues()` sada prikazuje aktivan preset (Game Mode / Pro Mode) uz ime preseta (npr. `Gaming • FPS`, `Professional • Office`).
-- Pri startu aplikacija detekuje aktivan preset sa monitora po Brightness (0x10) i Contrast (0x12) vrednostima (`DetectActivePreset()`), tako da zaglavlje pri pokretanju pokazuje stvarno stanje, a ne stalno "Office".
-- Kada se pređe između Gaming i Professional stranice, zaglavlje se automatski osvježava (`ShowPage` poziva `UpdateHeaderValues()`).
-- Preseti su exkluzivni: ako je odabran Gaming, briše se Pro Mode i obrnuto (`ApplyPresetAsync`).
+### Fixed
+- Game Mode / Pro Mode presets use values re-measured on the monitor. Office is 55/100, not
+  50/70. DDC/CI cannot read or switch the monitor's preset, so a preset in the app writes only
+  its Brightness/Contrast pair.
+- The active preset is no longer guessed at startup. Several presets share 70/70, so the header
+  showed a wrong preset. It now names a preset only after the app applied it, and only while
+  Brightness and Contrast still match. Until then it shows `—` instead of a hardcoded "Office".
+- Footer labels (Brightness, Contrast, Color Temperature) follow the app language.
+- Removed the hardcoded `FW.013` footer text. The monitor reports `0` for VCP `0xC9`, so the
+  firmware version cannot be read.
+- The header shows `—` for HDR and for an unread FreeSync value instead of a hardcoded `OFF`.
+  HDR state is not exposed over DDC/CI.
+- Sharpness (`0x87`) is no longer offered as writable when the monitor does not return a value.
 
-## Footer
-- Dodat desni deo footera sa live vrednostima:
-  - `Brightness: XX`
-  - `Contrast: XX`
-  - `Color Temp: Normal / Warm / Cool / Custom RGB`
-  - `FW.013` (desno)
-- Vrednosti se ažuriraju live kada se menjaju u appi (`WriteAsync` poziva `UpdateHeaderValues()` nakon uspešnog upisa).
-- StatusText ("Ready") ostaje sa leve strane footera.
+### Added
+- Header shows the preset applied from the app (`Game Mode` / `Pro Mode` and its name).
+  Applying a Gaming preset clears the Professional one and vice versa.
+- Live footer readout of Brightness, Contrast and Color Temperature.
+- Single instance: starting the app again focuses the running window, restoring it if minimized.
+- Language switching refreshes row names, detail titles and slider labels. Missing Chinese
+  navigation labels were added.
 
-## Single instance
-- Aplikacija dozvoljava samo jednu aktivnu instancu (`App.xaml.cs` koristi `Mutex`).
-- Ako pokreneš drugi put app, fokusira se već pokrenuti prozor (ako je minimizovan, vraća se na ekran) i druga instanca se gasi.
-
-## Build / Publish
-- `publish\win-x64\` je **self-contained** build (`.NET` runtime je ugrađen u folder).
-- Aplikacija ne zavisi od instaliranog .NET runtimea na računaru.
-- Pokreće se putem `publish\win-x64\MSI MAG Control.exe`.
-
-## Datoteke koje su menjane
-- `MainWindow.xaml` — footer sa Brightness / Contrast / Color Temp
-- `MainWindow.xaml.cs` — lokalizacija redova, detekcija preseta pri startu, footer logika, exkluzivni preseti, single instance fokus (u App.xaml.cs)
-- `App.xaml.cs` — single instance Mutex + fokus postojećeg prozora
-- `Services/LocalizationService.cs` — `"Header.GameMode"` ključ u svih 8 jezika, fehlujući `"Page."` ključevi za kineski
+## 1.0.0
+- First release.

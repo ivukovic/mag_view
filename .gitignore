@@ -35,3 +35,6 @@ slike/
 
 # Local tooling
 .vscode/
+
+# Local publish output
+.publish/

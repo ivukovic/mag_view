@@ -167,8 +167,6 @@ public partial class MainWindow : Window
             ? $"{refresh.RefreshHz} Hz"
             : "—";
 
-        HdrText.Text = "OFF";
-        FreeSyncText.Text = "OFF";
         UpdateHeaderValues();
     }
 
@@ -196,17 +194,13 @@ public partial class MainWindow : Window
         ContrastText.Text = _values.TryGetValue(0x12, out int contrast) ? contrast.ToString() : "—";
         ColorTempText.Text = GetColorTempLabel();
 
-        // FreeSync čitanje iz VCP 0xE6 (već se čita pri startu).
-        if (_values.TryGetValue(0xE6, out int freeSync))
-        {
-            FreeSyncText.Text = freeSync != 0 ? "ON" : "OFF";
-        }
-        else
-        {
-            FreeSyncText.Text = "OFF";
-        }
+        // FreeSync comes from VCP 0xE6, which is read at startup.
+        FreeSyncText.Text = _values.TryGetValue(0xE6, out int freeSync)
+            ? (freeSync != 0 ? "ON" : "OFF")
+            : "—";
 
-        HdrText.Text = "OFF";
+        // HDR state is not exposed over DDC/CI, so it is left unknown instead of claiming OFF.
+        HdrText.Text = "—";
     }
 
     /// <summary>
@@ -370,7 +364,9 @@ public partial class MainWindow : Window
         LegendReadOnly.Text = LocalizationService.T("Legend.ReadOnly");
         LegendUnavailable.Text = LocalizationService.T("Legend.Unavailable");
         ReconnectButton.Content = LocalizationService.T("Btn.Reconnect");
-        FirmwareText.Text = LocalizationService.T("Footer.Firmware");
+        BrightnessLabel.Text = LocalizationService.T("Osd.Brightness") + ": ";
+        ContrastLabel.Text = LocalizationService.T("Osd.Contrast") + ": ";
+        ColorTempLabel.Text = LocalizationService.T("Osd.Color Temperature") + ": ";
 
         StatusText.Text = LocalizationService.T("Status.Ready");
 
@@ -487,10 +483,10 @@ public partial class MainWindow : Window
         && _values.ContainsKey(code);
 
     private bool IsDdcWritable(OsdItem item) =>
-        item.VcpCode is byte code
-        && item.Kind != OsdItemKind.Submenu
-        && _values.ContainsKey(code)   // mora se moći pročiti sa monora pre nego što se upiše
-        && !item.IsReadOnly
+        (item.VcpCode is byte code
+            && item.Kind != OsdItemKind.Submenu
+            && _values.ContainsKey(code)   // must have been read from the monitor before it is written
+            && !item.IsReadOnly)
         || HasPresetOptions(item);
 
     private static bool HasPresetOptions(OsdItem item) =>
@@ -599,7 +595,7 @@ public partial class MainWindow : Window
 
         UpdateHeaderValues();
 
-        // Osveži navigaciju tako da aktivan preset bude vidan pored Naziva stranice.
+        // Rebuild the navigation so the active preset shows next to the page title.
         BuildNav();
 
         if (_selectedItem is not null)
@@ -803,8 +799,7 @@ public partial class MainWindow : Window
 
         _presetSelections[itemName] = label;
 
-        // Samo jedan preset može biti aktivan istovremeno: ako je odabran Gaming,
-        // briše se Professional i obrnuto.
+        // Only one preset can be active: applying a Gaming preset clears Professional and vice versa.
         var other = itemName == "Game Mode" ? "Pro Mode" : "Game Mode";
         _presetSelections.Remove(other);
 

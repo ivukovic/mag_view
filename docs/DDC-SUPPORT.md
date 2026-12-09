@@ -65,7 +65,21 @@ and `0x12` (Contrast) moved. Color Temperature `0x14` stayed `5` (Normal), the R
 | Pro Mode: sRGB | 70 | 70 | |
 | Pro Mode: Eco | 70 | 70 | |
 
-The monitor's preset itself therefore cannot be read or switched over DDC/CI. In the app, choosing
+Changing Color Temperature in the OSD moves `0x14` and `0x0C` (Color Temperature Request) and
+nothing else. The RGB gains stay `50` in every mode:
+
+| OSD Color Temperature | `0x14` read | `0x0C` read |
+|---|---|---|
+| Cool | 4 | 126 |
+| Normal | 5 | 70 |
+| Warm | 6 | 40 |
+| Custom RGB | 7 | 70 |
+
+Writes were verified by reading `0x14` back 1.5 s later: `8` → Cool (4), `5` → Normal (5),
+`4` → Warm (6), `11` → Custom (7). Writing `6` or `7` puts the monitor into states the OSD
+does not list (read back as `10` and `1`), so the app never writes them.
+
+As the preset table shows, the monitor's preset itself cannot be read or switched over DDC/CI. In the app, choosing
 a preset writes its measured Brightness/Contrast pair and nothing else; the OSD keeps its current
 preset, and preset-internal effects such as Low Blue Light and HDCR are not applied. Because
 several presets share 70/70, the app does not guess the active preset at startup. It shows a
