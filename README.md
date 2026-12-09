@@ -18,7 +18,7 @@ nothing pretends to work when it does not.
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-![Gaming page](docs/screenshot-gaming.png)
+![Professional page with the Pro Mode presets](docs/screenshot-gaming.png)
 
 ## Why
 
